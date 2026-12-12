@@ -1391,11 +1391,15 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 		})
 	case aiCompacted:
 		root.Children(func() {
-			f.Row().Height(view.height).Fill().Gap(6).Items(ui.Center).Children(func() {
-				f.Column().Grow(1)
-				f.Icon(lucideIcons[iconCircleCheck]).Size(14, 14).Color(pal.muted).Shrink(0)
-				f.Text(item.text).FontSize(aiSizes.small).Color(pal.muted).LineHeight(aiSizes.smallLine).MaxWidth(max(view.width-36, 0)).Ellipsis()
-				f.Column().Grow(1)
+			line := f.Row().Height(view.height).Fill().Gap(8).Items(ui.Center)
+			if index < aiMaxRowHits {
+				line.HitWith(hitAICompactions.At(index), item.text, gfx.HitOptions{Role: gfx.RoleGroup, Hint: item.compactHint, SkipTab: true})
+			}
+			line.Children(func() {
+				f.Column().Grow(1).Height(1).Background(pal.line)
+				f.Icon(lucideIcons[iconChevronsCollapse]).Size(14, 14).Color(pal.muted).Shrink(0)
+				f.Text(item.text).FontSize(aiSizes.small).Color(pal.muted).LineHeight(aiSizes.smallLine).MaxWidth(max(view.width-56, 0)).Ellipsis()
+				f.Column().Grow(1).Height(1).Background(pal.line)
 			})
 		})
 	case aiTargetChange:

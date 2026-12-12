@@ -185,8 +185,11 @@ func (state *State) declareAIBottom(body *aiBody, boxHeight float32) {
 	}
 	bottom := ui.Column()
 	extrasHeight := float32(0)
+	if ai.compacting() {
+		extrasHeight += 32
+	}
 	if n := len(ai.commands()); n > 0 {
-		extrasHeight += float32(n*32 + 16)
+		extrasHeight += float32(n*aiCommandHeight + 18)
 	}
 	if text := state.aiNoticeText(); text != "" {
 		lines := ui.Canvas().WrapLines(nil, text, aiSizes.small, gfx.WeightRegular, max(panel.rect.Width-2*aiPad-20, 1), 6)
@@ -238,6 +241,14 @@ func (state *State) declareAIBottom(body *aiBody, boxHeight float32) {
 			}
 			extras := func() {
 				state.declareCommands()
+				if ai.compacting() {
+					ui.Row().Height(24).Gap(8).FillWidth().Items(ui.Center).Children(func() {
+						ui.Column().Grow(1).Height(1).Background(pal.line)
+						ui.Spinner().Size(14, 14)
+						ui.Text(state.compactText(4)).Color(pal.muted).FontSize(aiSizes.small)
+						ui.Column().Grow(1).Height(1).Background(pal.line)
+					})
+				}
 				if text := state.aiNoticeText(); text != "" {
 					ui.Column().PadSides(6, 10, 6, 10).Background(withAlpha(pal.danger, 0.12)).Radius(radius.control).Children(func() {
 						ui.Paragraph(text, 6).FontSize(aiSizes.small).Weight(gfx.WeightRegular).Color(pal.danger).LineHeight(aiSizes.smallLine)

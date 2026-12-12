@@ -36,6 +36,7 @@ var (
 	hitAISetup                    = tree.ID(aiPanelHits, "ai-setup")
 	hitAIUsage                    = tree.ID(aiPanelHits, "ai-usage")
 	hitAIUsageClose               = tree.ID(aiPanelHits, "ai-usage-close")
+	hitAICompactions              = tree.Sub(aiPanelHits, tree.Name("ai-compactions"))
 	hitAICommands                 = tree.Sub(aiPanelHits, tree.Name("ai-commands"))
 	hitAISend                     = tree.ID(aiPanelHits, "ai-send")
 	hitAIInput                    = tree.ID(aiPanelHits, "ai-input")

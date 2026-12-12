@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const aiCommandHeight = 38
+
 var aiCommands = []string{"/compact", "/usage"}
 
 func matchAICommands(value string, composing bool) []string {
@@ -82,17 +84,26 @@ func (s *State) declareCommands() {
 	ui.Column().FillWidth().Pad(4).Border(1, s.pal.line).Background(s.pal.surface).Radius(radius.popup).Children(func() {
 		for i, name := range list {
 			bg := s.pal.surface
-			if i == a.meter.selected%len(list) {
+			selected := i == a.meter.selected%len(list)
+			if selected {
 				bg = s.pal.surfaceHot
 			}
 			id := hitAICommands.At(i)
-			ui.Row().FillWidth().Height(32).Items(ui.Center).Gap(12).PadX(8).Radius(radius.item).Background(bg).HitWith(id, name, gfx.HitOptions{Role: gfx.RoleButton, SkipTab: true}).Children(func() {
-				ui.Text(name).Color(s.pal.text)
+			ui.Row().FillWidth().Height(aiCommandHeight).Items(ui.Center).Gap(9).PadX(10).Radius(radius.item).Background(bg).Hover(ui.Look{}.Background(s.pal.surfaceHot)).HitWith(id, name, gfx.HitOptions{Role: gfx.RoleButton, SkipTab: true}).Children(func() {
+				icon := iconGauge
+				if name == "/compact" {
+					icon = iconChevronsCollapse
+				}
+				ui.Icon(lucideIcons[icon]).Size(16, 16).Color(s.pal.muted).Shrink(0)
+				ui.Text(name).Color(s.pal.text).Weight(gfx.WeightMedium).Width(83).Shrink(0)
 				desc := s.messages.AISettings.UsageCommand
 				if name == "/compact" {
 					desc = s.compactText(0)
 				}
-				ui.Text(desc).Color(s.pal.muted).Ellipsis()
+				ui.Text(desc).Color(s.pal.muted).FontSize(aiSizes.small).Ellipsis().Grow(1).MinWidth(0)
+				if selected {
+					ui.Text("↵").Color(s.pal.muted).Shrink(0)
+				}
 			})
 		}
 	})

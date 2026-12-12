@@ -124,19 +124,29 @@ func (s *State) meterSnapshot() contextmgr.Snapshot {
 	v.Used += v.Messages - a.meter.snap.Messages
 	return v
 }
+func (a *aiState) compacting() bool { return a.meter.job != nil || a.run != nil && a.run.compacting }
+
+func usageRatio(used, window int) string {
+	switch {
+	case window <= 0:
+		return "—"
+	case used > 0 && used*100 < window:
+		return "<1%"
+	case used < window && used*100 > 99*window:
+		return ">99%"
+	default:
+		return fmt.Sprintf("%d%%", usagePercent(max(used, 0), window))
+	}
+}
 func (s *State) usageHint() string {
-	a := &s.ai
 	v := s.meterSnapshot()
-	ratio := "—"
+	labels := strings.Split(s.messages.AISettings.UsageLabels, "|")
+	hint := s.messages.AISettings.UsageCommand + " · " + usageRatio(v.Used, v.Window)
 	if v.Window > 0 {
-		ratio = fmt.Sprintf("%d%% · ≈ %s / %s", usagePercent(v.Used, v.Window), groupDigits(v.Used), groupDigits(v.Window))
+		hint += fmt.Sprintf("\n%s / %s tokens · %s %s", groupDigits(v.Used), groupDigits(v.Window), s.compactText(13), usageRatio(v.Window-v.Used, v.Window))
 	}
-	hint := s.messages.AISettings.UsageCommand + " · " + ratio
-	if v.Window > 0 {
-		hint += fmt.Sprintf("\n%s %d%% · %s %s", s.compactText(13), 100-usagePercent(v.Used, v.Window), strings.Split(s.messages.AISettings.UsageLabels, "|")[2], groupDigits(v.Budget))
-	}
-	if !a.hideCost {
-		hint += "\n" + s.costText(a.meter.records)
+	if !s.ai.hideCost && len(s.ai.meter.records) > 0 {
+		hint += "\n" + labels[13] + " " + s.costText(s.ai.meter.records)
 	}
 	return hint
 }
@@ -150,7 +160,7 @@ func (s *State) paintUsageRing(d *ui.DrawContext) {
 	arc := func(angle float32, col gfx.Color) {
 		b := d.Canvas.PathBuilder()
 		start := float32(-90)
-		if s.ai.meter.job != nil && angle < 360 {
+		if s.ai.compacting() && angle < 360 {
 			start += float32(s.now().Seconds() * 360)
 		}
 		b.Arc(8, 8, 7, start, angle)
@@ -158,7 +168,7 @@ func (s *State) paintUsageRing(d *ui.DrawContext) {
 	}
 	arc(360, s.pal.line)
 	col := s.pal.accent
-	if s.ai.meter.job != nil {
+	if s.ai.compacting() {
 		arc(100, col)
 		d.Canvas.RequestFrame()
 		return
@@ -176,8 +186,8 @@ func (s *State) paintUsageRing(d *ui.DrawContext) {
 	case pct >= 70:
 		col = gfx.RGB(210, 168, 20)
 	}
-	if pct > 0 {
-		arc(float32(pct)*3.6, col)
+	if v.Used > 0 && v.Window > 0 {
+		arc(min(360, 360*float32(v.Used)/float32(v.Window)), col)
 	}
 }
 func (s *State) declareUsagePanel() {

@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"fmt"
 	"motty/internal/ai/agent"
 	"motty/internal/ai/contextmgr"
 	"motty/internal/ai/llm"
@@ -60,7 +61,7 @@ func (s *State) requestAICompact() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	job := &compactJob{cancel}
 	a.meter.job = job
-	a.notice = s.compactText(4)
+	a.notice = ""
 	var records []usage.Record
 	cfg.OnCompactUsage = func(u llm.Usage) { records = append(records, usage.New(p.ID, model, "compact", u, info.Cost)) }
 	go func() {
@@ -110,7 +111,7 @@ func (s *State) showCheckpoint(cp contextmgr.Checkpoint) {
 	a := &s.ai
 	a.meter.cp = cp
 	s.updateAIMeter()
-	a.appendItem(aiItem{kind: aiCompacted, text: s.compactText(6)})
+	a.appendItem(aiItem{kind: aiCompacted, text: s.compactText(6), compactHint: fmt.Sprintf("%s → %s tokens", groupDigits(cp.Before), groupDigits(cp.After))})
 	s.aiMessagesToEnd()
 }
 
@@ -120,6 +121,13 @@ func (s *State) configureCompaction(cfg *agent.Config, run *aiRun, p store.Provi
 	a := &s.ai
 	if store.IsCLIKind(p.Kind) {
 		return
+	}
+	cfg.OnCompacting = func(active bool) {
+		s.aiPost(func(st *State) {
+			if st.ai.run == run {
+				run.compacting = active
+			}
+		})
 	}
 	cfg.AutoPrune = !a.noPrune
 	cfg.AutoCompact = !a.noCompact

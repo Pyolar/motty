@@ -74,6 +74,10 @@ func Compact(ctx context.Context, cfg Config, h []llm.Message, old contextmgr.Ch
 	if budget == 0 {
 		budget = 16000
 	}
+	if cfg.OnCompacting != nil {
+		cfg.OnCompacting(true)
+		defer cfg.OnCompacting(false)
+	}
 	summary := old.Summary
 	pending := transcript.String()
 	// Advance only after a complete handoff. Bound successful segments and

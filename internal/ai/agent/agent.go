@@ -62,6 +62,7 @@ type Event struct {
 type Config struct {
 	Projection             contextmgr.Projection
 	BeforeCompact          func(int) error
+	OnCompacting           func(bool)
 	AutoPrune, AutoCompact bool
 	Checkpoint             contextmgr.Checkpoint
 	OnCheckpoint           func(contextmgr.Checkpoint) error

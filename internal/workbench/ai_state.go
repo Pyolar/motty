@@ -53,6 +53,7 @@ const (
 // aiItem is one row: a message, a model's reasoning, a tool call with its
 // outcome, or a notice.
 type aiItem struct {
+	compactHint string
 	targetLabel string // connection snapshot; never inferred from the current tab
 	targetKey   string // comparison only; never resolves a persisted session
 	kind        aiItemKind
@@ -85,6 +86,7 @@ type aiAnswer struct {
 // aiRun is one model leg in flight. An Ask escalation and its retry share
 // request-level statistics across two legs.
 type aiRun struct {
+	compacting bool
 	draft      string
 	draftFiles []aiAttachment
 	draftStart int
