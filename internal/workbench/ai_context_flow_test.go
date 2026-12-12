@@ -49,11 +49,12 @@ func TestAIContextFlow(t *testing.T) {
 	id := a.conv
 	s.aiNewConversation()
 	s.aiOpenConversation(id)
-	if a.meter.cp.Times != 2 || len(a.meter.records) != 6 || len(a.history) != 8 || !strings.Contains(a.history[0].Text, "original text") {
+	// Four answers, two segments for the oversized first round and one manual summary.
+	if a.meter.cp.Times != 2 || len(a.meter.records) != 7 || len(a.history) != 8 || !strings.Contains(a.history[0].Text, "original text") {
 		t.Fatalf("restored checkpoint %+v records %d messages %d", a.meter.cp, len(a.meter.records), len(a.history))
 	}
 	s.runCommand("/usage")
-	if !a.meter.open || s.costText(a.meter.records) != "≈ $0.0007" {
+	if !a.meter.open || s.costText(a.meter.records) != "≈ $0.0008" {
 		t.Fatal(s.costText(a.meter.records))
 	}
 }
@@ -70,5 +71,41 @@ func TestAIContextDraftRecovery(t *testing.T) {
 	pumpUntil(t, s, "rejection", func() bool { return s.ai.run == nil })
 	if len(s.ai.history) != 0 || s.ai.input.String() != draft {
 		t.Fatalf("history %d, draft length %d", len(s.ai.history), s.ai.input.RuneCount())
+	}
+}
+
+func TestAIContextMeasuredUsage(t *testing.T) {
+	model := &scriptedModel{turn: func(index int, r llm.Request) []llm.Event {
+		return []llm.Event{{Kind: llm.EventText, Text: "reply"}, {Kind: llm.EventDone, Usage: llm.Usage{InputTokens: 40000, CacheReadTokens: 20000, OutputTokens: 50}}}
+	}}
+	s, _ := assistantSession(t, model)
+	s.ai.settings.keepHistory = true
+	v := modelcatalog.Overrides{}
+	v.Limit.Context = 128000
+	if e := s.ai.store.SaveOverrides("p", "m", v); e != nil {
+		t.Fatal(e)
+	}
+	ask(s, "first", agent.ModeAsk)
+	pumpUntil(t, s, "reply", func() bool { return s.ai.run == nil })
+	if got := s.meterSnapshot().Used; got != 40050 {
+		t.Fatalf("ring %d", got)
+	}
+	id := s.ai.conv
+	s.aiNewConversation()
+	s.aiOpenConversation(id)
+	if got := s.meterSnapshot().Used; got != 40050 {
+		t.Fatalf("restored %d", got)
+	}
+	s.ai.input.Insert("abc")
+	if got := s.meterSnapshot().Used; got != 40055 {
+		t.Fatalf("draft %d", got)
+	}
+}
+
+func TestToolFailureSurvivesHistoryReload(t *testing.T) {
+	m := llm.Message{Role: llm.RoleTool, ToolCallID: "cmd", Text: "权限不足", ToolFailed: true}
+	got := fromStored(toStored(m))
+	if !got.ToolFailed || got.Text != m.Text || got.ToolCallID != m.ToolCallID {
+		t.Fatal(got)
 	}
 }

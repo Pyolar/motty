@@ -60,6 +60,7 @@ type Event struct {
 
 // Config configures one Run.
 type Config struct {
+	Projection             contextmgr.Projection
 	BeforeCompact          func(int) error
 	AutoPrune, AutoCompact bool
 	Checkpoint             contextmgr.Checkpoint
@@ -278,7 +279,7 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 	}
 
 	views := requestView{checkpoint: cfg.Checkpoint}
-	if cfg.Limits.Context == 0 {
+	if _, native := cfg.Provider.(SessionProvider); native && cfg.Limits.Context == 0 {
 		history = trimHistory(cfg.Checkpoint.Apply(history), cfg.MaxHistoryBytes)
 		views.checkpoint = contextmgr.Checkpoint{}
 		cfg.AutoCompact = false
@@ -338,6 +339,7 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 		var calls []llm.ToolCall
 		var thinking []llm.ThinkingBlock
 		var err error
+		rejectedDraft := false
 		for attempt := 0; attempt < 2; attempt++ {
 			view, snap, prepErr := views.prepare(ctx, cfg, req, base, attempt > 0)
 			if prepErr != nil {
@@ -350,14 +352,25 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 			visible := false
 			var u llm.Usage
 			text, calls, thinking, u, stop, err = stream(ctx, cfg.Provider, view, turn, func(ev Event) { visible = true; emit(ev) })
+			if err == nil {
+				reply := llm.Message{Role: llm.RoleAssistant, Text: text, ToolCalls: calls, Thinking: thinking}
+				if next := contextmgr.NewAnchor(cfg.Projection.Provider, view, reply, u, snap); next != nil {
+					cfg.Projection.Anchor = next
+				}
+			}
+			snap.Next = cfg.Projection.Anchor
 			if cfg.OnRequest != nil {
 				cfg.OnRequest(snap, u)
 			}
 			usage = usage.Add(u)
 			usageIncomplete = usageIncomplete || u == (llm.Usage{})
-			if err == nil || visible || !cfg.AutoCompact || views.attempted || !isOverflow(err) || contextmgr.RecentStart(msgs[:base]) <= views.checkpoint.Count {
+			rejectedDraft = turn == 1 && !visible && isOverflow(err)
+			if err == nil || visible || !cfg.AutoCompact || views.attempted || !isOverflow(err) {
 				break
 			}
+		}
+		if rejectedDraft && err != nil && ctx.Err() == nil {
+			return nil, &PreflightError{err}
 		}
 		if ctx.Err() != nil {
 			return newMsgs(), ctx.Err()
@@ -479,7 +492,7 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 			if res.IsError {
 				text = "Error: " + text
 			}
-			tool := llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, Text: text}
+			tool := llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, ToolFailed: res.IsError || res.CommandFailed, Text: text}
 			for _, image := range res.Images {
 				tool.Images = append(tool.Images, llm.Image{MediaType: image.MediaType, Data: image.Data})
 			}
@@ -578,6 +591,10 @@ func runTool(ctx context.Context, cfg Config, offered map[string]bool, call llm.
 	}
 	tctx, cancel := context.WithTimeout(ctx, cfg.StepTimeout)
 	defer cancel()
+	if cfg.Gate.Outputs != nil && cfg.SessionID != "" && (call.Name == tools.NameTerminalExec || call.Name == tools.NameToolOutputRead) {
+		cfg.Gate.SanitizeOutput = Redact
+		tctx = gate.WithOutputOwner(tctx, cfg.SessionID)
+	}
 	res := cfg.Gate.Run(tctx, call.Name, []byte(call.Arguments))
 	if res.Denied {
 		res.IsError = true

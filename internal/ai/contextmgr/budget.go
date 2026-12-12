@@ -3,6 +3,7 @@ package contextmgr
 
 import (
 	"encoding/json"
+
 	"errors"
 	"motty/internal/ai/llm"
 	"motty/internal/ai/modelcatalog"
@@ -71,7 +72,17 @@ func Estimate(req llm.Request) Breakdown {
 	return b
 }
 
+// Cut pins the projection of a specific tool result without persisting its text.
+type Cut struct {
+	Digest [32]byte
+	Limit  int
+}
+
 type Snapshot struct {
+	cuts     map[int]Cut
+	Measured int
+	Next     *Anchor `json:",omitempty"`
+
 	Breakdown
 	Window, Budget, Used int
 	Model                string
@@ -79,29 +90,84 @@ type Snapshot struct {
 
 func Measure(req llm.Request, limits modelcatalog.Limits) (Snapshot, error) {
 	b := Estimate(req)
+	n, e := requestBudget(req, limits)
+	return Snapshot{Breakdown: b, Window: limits.Context, Budget: n, Used: b.Total(), Model: req.Model}, e
+}
+
+func requestBudget(req llm.Request, limits modelcatalog.Limits) (int, error) {
 	reserve := req.MaxTokens
 	if reserve == 0 {
 		reserve = min(4096, limits.Context/4)
 	}
-	n, e := Budget(limits.Context, limits.Input, reserve)
-	return Snapshot{b, limits.Context, n, b.Total(), req.Model}, e
+	return Budget(limits.Context, limits.Input, reserve)
+}
+
+func Project(req llm.Request, limits modelcatalog.Limits, prune, emergency bool) (llm.Request, Snapshot, error) {
+	return (Projection{}).Project(req, limits, prune, emergency)
 }
 
 // Project uses the same tool-result view for the composer and the wire request.
 // Truncation never changes the stored transcript or the current tool protocol.
-func Project(req llm.Request, limits modelcatalog.Limits, prune, emergency bool) (llm.Request, Snapshot, error) {
-	if prune {
-		req.Messages = append([]llm.Message(nil), req.Messages...)
-		for i, m := range req.Messages {
-			if m.Role == llm.RoleTool {
-				req.Messages[i].Text = Clip(m.Text, 4096)
+func (p Projection) Project(req llm.Request, limits modelcatalog.Limits, prune, emergency bool) (llm.Request, Snapshot, error) {
+	if !prune {
+		s, e := p.measure(req, limits)
+		return req, s, e
+	}
+	original := req.Messages
+	req.Messages = append([]llm.Message(nil), original...)
+	cuts := make(map[int]Cut)
+	clip := func(i, limit int) {
+		m := original[i]
+		if c, ok := cuts[i]; ok && c.Limit <= limit {
+			return
+		}
+		if Tokens(m.Text) <= limit {
+			return
+		}
+		req.Messages[i].Text = Clip(m.Text, limit)
+		cuts[i] = Cut{prefix(original[i:i+1], nil), limit}
+	}
+	for i, m := range original {
+		if m.Role != llm.RoleTool {
+			continue
+		}
+		limit := 4096
+		if a := p.Anchor; a != nil && a.Model == req.Model && a.Provider == p.Provider && a.Window == limits.Context {
+			if c, ok := a.Cuts[i]; ok && c.Limit >= 32 && c.Digest == prefix(original[i:i+1], nil) {
+				limit = min(limit, c.Limit)
 			}
 		}
+		clip(i, limit)
 	}
-	snap, e := Measure(req, limits)
-	if e == nil && prune && (emergency || snap.Budget > 0 && snap.Used*100 >= 70*snap.Budget) {
-		req.Messages, _ = Prune(req.Messages, 512, nil)
-		snap, e = Measure(req, limits)
+	snap, e := p.measure(req, limits)
+	if e == nil && (emergency || snap.Budget > 0 && snap.Used*100 >= 70*snap.Budget) {
+		for i, m := range original[:RecentStart(original)] {
+			if m.Role == llm.RoleTool && !ToolFailed(m) {
+				clip(i, 512)
+			}
+		}
+		snap, e = p.measure(req, limits)
+		// A single live turn can exhaust the window. Reduce oldest completed
+		// results first, retaining every call, result ID and user instruction.
+		for _, limit := range []int{512, 128, 32} {
+			if (!emergency || limit < 512) && (snap.Budget == 0 || snap.Used*100 < 85*snap.Budget) {
+				break
+			}
+			remaining := snap.Used - snap.Budget*8/10
+			for i, m := range req.Messages {
+				if m.Role != llm.RoleTool {
+					continue
+				}
+				before := Tokens(m.Text)
+				clip(i, limit)
+				remaining -= before - Tokens(req.Messages[i].Text)
+				if !emergency && remaining <= 0 {
+					break
+				}
+			}
+			snap, e = p.measure(req, limits)
+		}
 	}
+	snap.cuts = cuts
 	return req, snap, e
 }

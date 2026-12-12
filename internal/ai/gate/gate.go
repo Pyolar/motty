@@ -161,6 +161,8 @@ type Gate struct {
 	Mode     Mode
 	Approver Approver // nil means nothing that needs approval can run
 	Outputs  *OutputStore
+	// SanitizeOutput enables bounded, redacted paging for the in-app agent.
+	SanitizeOutput func(string) string
 	// Target is an in-app request's immutable default. References contains only
 	// sessions explicitly mentioned in this question. Nil Target retains the
 	// external MCP contract; references never change the default.
@@ -199,9 +201,10 @@ const ConfirmWord = "CONFIRM"
 
 // Result is the text sent back to the model and whether it is an error.
 type Result struct {
-	Text       string
-	IsError    bool
-	Structured json.RawMessage
+	Text          string
+	IsError       bool
+	CommandFailed bool `json:"-"`
+	Structured    json.RawMessage
 	// Images go back to the model with Text: the screen of a remote desktop.
 	Images []Image
 	// Denied is set when the user (or the mode) refused the action.
@@ -302,8 +305,14 @@ func (g Gate) Run(ctx context.Context, name string, raw []byte) Result {
 		if g.Outputs == nil {
 			return Result{Text: "output paging is unavailable", IsError: true}
 		}
+		if g.SanitizeOutput != nil {
+			args.MaxBytes = min(args.MaxBytes, 768)
+		}
 		item, data, next, err := g.Outputs.read(outputOwner(ctx), args)
 		if err != nil {
+			return failure(err)
+		}
+		if _, err := g.targetSession(item.session); err != nil {
 			return failure(err)
 		}
 		sessions, err := g.Backend.Sessions(ctx)
@@ -368,7 +377,7 @@ func (g Gate) Run(ctx context.Context, name string, raw []byte) Result {
 			return failure(err)
 		}
 		owner := outputOwner(ctx)
-		if g.Outputs != nil && owner != "" && args.Session == "" {
+		if g.Outputs != nil && owner != "" && args.Session == "" && g.Target == nil {
 			if args.Session, err = g.readySession(ctx); err != nil {
 				return failure(err)
 			}
@@ -387,12 +396,20 @@ func (g Gate) Run(ctx context.Context, name string, raw []byte) Result {
 		}
 		text := formatExec(result)
 		var outputID string
-		if args.RetainOutput && result.Truncated && ctx.Err() == nil {
+		// In-app previews may be clipped again by the agent below the
+		// terminal capture limit. Retain those results as well.
+		if args.RetainOutput && g.SanitizeOutput != nil && !result.Truncated && len(result.Output) > 4096 {
+			result.Retained = result.Output
+		}
+		if args.RetainOutput && (result.Truncated || g.SanitizeOutput != nil && len(result.Retained) > 0) && ctx.Err() == nil {
 			if result.RetainLost {
 				text += "\n[full output unavailable: capture incomplete or retention limit exceeded]"
 			} else {
 				if !utf8.ValidString(result.Retained) {
 					result.Retained = strings.ToValidUTF8(result.Retained, "�")
+				}
+				if g.SanitizeOutput != nil {
+					result.Retained = g.SanitizeOutput(result.Retained)
 				}
 				id, err := g.Outputs.save(owner, args.Session, result.Retained)
 				if err == nil {
@@ -403,7 +420,10 @@ func (g Gate) Run(ctx context.Context, name string, raw []byte) Result {
 				}
 			}
 		}
-		response := Result{Text: text, IsError: result.TimedOut || result.SessionEnded}
+		response := Result{Text: text, IsError: result.TimedOut || result.SessionEnded, CommandFailed: result.ExitCode > 0}
+		if g.SanitizeOutput != nil {
+			return response
+		}
 		if args.RetainOutput {
 			fields := struct {
 				Preview          string `json:"preview"`

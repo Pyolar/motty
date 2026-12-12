@@ -16,11 +16,12 @@ import (
 
 type Limits struct{ Context, Input, Output int }
 type Prices struct {
-	Tiers         []PriceTier `json:"tiers,omitempty"`
-	Input, Output *json.Number
-	Read          *json.Number `json:"cache_read"`
-	Write         *json.Number `json:"cache_write"`
-	Long          *Prices      `json:"context_over_200k,omitempty"`
+	FromCatalog, Manual bool
+	Tiers               []PriceTier `json:"tiers,omitempty"`
+	Input, Output       *json.Number
+	Read                *json.Number `json:"cache_read"`
+	Write               *json.Number `json:"cache_write"`
+	Long                *Prices      `json:"context_over_200k,omitempty"`
 }
 type Model struct {
 	Limit Limits

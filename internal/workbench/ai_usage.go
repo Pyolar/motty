@@ -38,14 +38,19 @@ func (s *State) updateAIMeter() {
 	}
 	m, n, _ := s.modelLimits(p, a.modelName)
 	old := a.meter.snap
-	snap, _ := contextmgr.Measure(llm.Request{Model: a.modelName, Messages: a.meter.cp.Apply(a.history), MaxTokens: n}, m.Limit)
-	if old.Model == snap.Model {
+	projection := contextmgr.Projection{Provider: p.ID, Anchor: old.Next, Preview: true}
+	_, snap, _ := projection.Project(llm.Request{Model: a.modelName, Messages: a.meter.cp.Apply(a.history), MaxTokens: n}, m.Limit, !a.noPrune, false)
+	if snap.Measured > 0 {
+		snap.Next = old.Next
+	} else if old.Model == snap.Model && (old.Next == nil || old.Next.Provider == p.ID) {
 		snap.System = old.System
 		snap.Tools = old.Tools
 	}
 	snap.Summary = min(snap.Messages, contextmgr.Tokens(a.meter.cp.Summary))
 	snap.Messages -= snap.Summary
-	snap.Used = snap.Total()
+	if snap.Measured == 0 {
+		snap.Used = snap.Total()
+	}
 	a.meter.snap = snap
 }
 func (s *State) flushUsage() {
@@ -75,6 +80,9 @@ func (s *State) restoreUsage() {
 	a.meter.records = rr
 	for _, r := range rr {
 		a.totalUsage = a.totalUsage.Add(r.Tokens)
+		if r.Provider == a.modelProvider && r.Model == a.modelName && r.Kind != "compact" {
+			a.meter.snap = r.Context
+		}
 	}
 	s.updateAIMeter()
 }
@@ -113,7 +121,7 @@ func (s *State) meterSnapshot() contextmgr.Snapshot {
 	if a.input.RuneCount() > 0 && len(a.commands()) == 0 {
 		v.Messages += 4 + contextmgr.Tokens(a.input.String())
 	}
-	v.Used = v.Total()
+	v.Used += v.Messages - a.meter.snap.Messages
 	return v
 }
 func (s *State) usageHint() string {
@@ -124,6 +132,9 @@ func (s *State) usageHint() string {
 		ratio = fmt.Sprintf("%d%% · ≈ %s / %s", usagePercent(v.Used, v.Window), groupDigits(v.Used), groupDigits(v.Window))
 	}
 	hint := s.messages.AISettings.UsageCommand + " · " + ratio
+	if v.Window > 0 {
+		hint += fmt.Sprintf("\n%s %d%% · %s %s", s.compactText(13), 100-usagePercent(v.Used, v.Window), strings.Split(s.messages.AISettings.UsageLabels, "|")[2], groupDigits(v.Budget))
+	}
 	if !a.hideCost {
 		hint += "\n" + s.costText(a.meter.records)
 	}
@@ -138,14 +149,25 @@ func (s *State) paintUsageRing(d *ui.DrawContext) {
 	r := gfx.Rect{X: d.Rect.X + 4, Y: d.Rect.Y + 4, Width: 16, Height: 16}
 	arc := func(angle float32, col gfx.Color) {
 		b := d.Canvas.PathBuilder()
-		b.Arc(8, 8, 7, -90, angle)
+		start := float32(-90)
+		if s.ai.meter.job != nil && angle < 360 {
+			start += float32(s.now().Seconds() * 360)
+		}
+		b.Arc(8, 8, 7, start, angle)
 		d.Canvas.DrawPath(b.Path(16, 16), r, gfx.PathStyle{Stroke: col, StrokeWidth: 2, Cap: gfx.CapRound})
 	}
 	arc(360, s.pal.line)
 	col := s.pal.accent
+	if s.ai.meter.job != nil {
+		arc(100, col)
+		d.Canvas.RequestFrame()
+		return
+	}
 	switch {
 	case pct < 0:
-		arc(90, s.pal.faint)
+		r.X += 5
+		r.Y += 1
+		d.Canvas.Label("?", r, gfx.TextStyle{Size: 10, Color: s.pal.muted})
 		return
 	case pct >= 95:
 		col = s.pal.danger
@@ -179,6 +201,10 @@ func (s *State) declareUsagePanel() {
 				}
 				row(labels[i], value)
 			}
+			if v.Measured > 0 {
+				row(labels[15], groupDigits(v.Measured))
+				row(labels[16], groupDigits(v.Used-v.Measured))
+			}
 			var u llm.Usage
 			byModel := map[string][]usage.Record{}
 			for _, r := range a.meter.records {
@@ -198,6 +224,21 @@ func (s *State) declareUsagePanel() {
 				sort.Strings(keys)
 				for _, k := range keys {
 					row(k, s.costText(byModel[k]))
+					if len(byModel) == 1 {
+						r := byModel[k][len(byModel[k])-1]
+						source := "—"
+						if r.Prices.FromCatalog {
+							source = "models.dev"
+						}
+						if r.Prices.Manual {
+							if r.Prices.FromCatalog {
+								source += " + " + s.compactText(15)
+							} else {
+								source = s.compactText(15)
+							}
+						}
+						row(s.compactText(14), source)
+					}
 				}
 			}
 			if cp := a.meter.cp; cp.Count > 0 {
@@ -208,6 +249,17 @@ func (s *State) declareUsagePanel() {
 				if a.meter.expanded {
 					ui.Paragraph(cp.Summary, 8)
 				}
+			}
+			if ui.Checkbox(&a.cacheOutput, s.compactText(16)).Changed() {
+				ui.After(func() {
+					if !a.cacheOutput && a.outputs != nil {
+						a.outputs.Clear()
+						a.outputs = nil
+					}
+					if a.store != nil {
+						_ = a.store.SetSetting("ai.cache_output", fmt.Sprint(a.cacheOutput))
+					}
+				})
 			}
 			if ui.Checkbox(&a.noPrune, s.compactText(10)).Changed() {
 				ui.After(func() {

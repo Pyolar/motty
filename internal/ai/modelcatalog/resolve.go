@@ -53,6 +53,8 @@ func Resolve(c Catalog, provider, name string, v Overrides) Model {
 			m.Limit.Output = min(m.Limit.Output, m.Limit.Context)
 		}
 	}
+	m.Cost.FromCatalog = m.Cost.Input != nil || m.Cost.Output != nil
+	m.Cost.Manual = v.Cost.Input != nil || v.Cost.Output != nil || v.Cost.Read != nil || v.Cost.Write != nil
 	m.Cost = withPrices(m.Cost, v.Cost)
 	if m.Cost.Long != nil {
 		r := withPrices(*m.Cost.Long, v.Cost)

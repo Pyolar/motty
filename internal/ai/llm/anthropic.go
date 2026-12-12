@@ -565,7 +565,7 @@ func (h *anHandler) event(ev sseEvent, em *emitter) (bool, error) {
 	case "message_stop":
 		return true, h.finish(em)
 	case "error":
-		return false, errors.New("llm: provider error: " + errorMessage(e.Error))
+		return false, providerError(e.Error)
 	}
 	return false, nil
 }

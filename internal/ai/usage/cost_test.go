@@ -21,3 +21,17 @@ func TestSessionCost(t *testing.T) {
 		t.Fatal("missing price")
 	}
 }
+
+func TestUsageSnapshot(t *testing.T) {
+	r := New("p", "m", "chat", llm.Usage{InputTokens: 100}, modelcatalog.Prices{})
+	r.Context.System = 42
+	r.Context.Tools = 21
+	b, e := json.Marshal(r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var got Record
+	if e = json.Unmarshal(b, &got); e != nil || got.Context.System != 42 || got.Context.Tools != 21 {
+		t.Fatal(e)
+	}
+}

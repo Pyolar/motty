@@ -151,6 +151,8 @@ func defaultAISettings() aiSettings {
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
 	noPrune, noCompact    bool
+	cacheOutput           bool
+	outputs               *gate.OutputStore
 	meter                 aiMeter
 	hideCost              bool
 	catalog               aiCatalog
@@ -337,6 +339,8 @@ func (state *State) aiStore() (*store.Store, error) {
 	ai.hideCost = hidden == "true"
 	noPrune, _, _ := opened.Setting("ai.no_prune")
 	ai.noPrune = noPrune == "true"
+	cacheOutput, _, _ := opened.Setting("ai.cache_output")
+	ai.cacheOutput = cacheOutput == "true"
 	noCompact, _, _ := opened.Setting("ai.no_compact")
 	ai.noCompact = noCompact == "true"
 	state.adoptRecordedProviders(opened)
@@ -1071,6 +1075,15 @@ func (state *State) aiSendIn(fresh bool) bool {
 	}
 	if ai.mode == agent.ModeAgent {
 		config.Tools = tools.InApp()
+		if ai.cacheOutput {
+			if ai.outputs == nil {
+				ai.outputs = &gate.OutputStore{}
+			}
+			config.Gate.Outputs = ai.outputs
+			if spec, ok := tools.Lookup(tools.NameToolOutputRead); ok {
+				config.Tools = append(config.Tools, spec)
+			}
+		}
 		for index, attachment := range attachments {
 			if attachment.upload {
 				if backend.uploads == nil {
@@ -1108,6 +1121,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 		run.draft, run.draftFiles, run.draftStart = draft, attachments, draftStart
 	}
 	config.Limits = info.Limit
+	config.Projection = contextmgr.Projection{Provider: provider.ID, Anchor: ai.meter.snap.Next}
 	state.configureCompaction(&config, run, provider, info.Cost)
 	kind := "chat"
 	if ai.mode == agent.ModeAgent {
@@ -1115,6 +1129,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 	}
 	config.OnRequest = func(snap contextmgr.Snapshot, u llm.Usage) {
 		record := usage.New(provider.ID, model, kind, u, info.Cost)
+		record.Context = snap
 		state.aiPost(func(s *State) {
 			a := &s.ai
 			if a.run != run {
@@ -1531,12 +1546,13 @@ type storedTools struct {
 	Attachments []aiAttachmentRef `json:"attachments,omitempty"`
 	Calls       []llm.ToolCall    `json:"calls,omitempty"`
 	CallID      string            `json:"call_id,omitempty"`
+	ToolFailed  bool              `json:"tool_failed,omitempty"`
 }
 
 func toStored(message llm.Message) store.StoredMessage {
 	stored := store.StoredMessage{Role: string(message.Role), Text: message.Text}
 	if len(message.ToolCalls) > 0 || message.ToolCallID != "" {
-		stored.ToolJSON, _ = json.Marshal(storedTools{Calls: message.ToolCalls, CallID: message.ToolCallID})
+		stored.ToolJSON, _ = json.Marshal(storedTools{Calls: message.ToolCalls, CallID: message.ToolCallID, ToolFailed: message.ToolFailed})
 	}
 	return stored
 }
@@ -1547,6 +1563,7 @@ func fromStored(stored store.StoredMessage) llm.Message {
 		var tools storedTools
 		if json.Unmarshal(stored.ToolJSON, &tools) == nil {
 			message.ToolCalls, message.ToolCallID = tools.Calls, tools.CallID
+			message.ToolFailed = tools.ToolFailed
 		}
 	}
 	return message
@@ -1580,6 +1597,7 @@ func (state *State) aiResetConversation() {
 	ai.replaceItems(nil)
 	ai.history, ai.conv, ai.session, ai.notice = nil, 0, "", ""
 	ai.meter = aiMeter{}
+	ai.outputs = nil
 	state.updateAIMeter()
 	ai.requestNoteReferences = nil
 	ai.approvals = nil

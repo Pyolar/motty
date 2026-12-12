@@ -114,7 +114,7 @@ func runSession(parent context.Context, cfg Config, provider SessionProvider, ms
 		if res.IsError {
 			result = "Error: " + result
 		}
-		msgs = append(msgs, llm.Message{Role: llm.RoleAssistant, Text: prefix, ToolCalls: []llm.ToolCall{call}}, llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, Text: result})
+		msgs = append(msgs, llm.Message{Role: llm.RoleAssistant, Text: prefix, ToolCalls: []llm.ToolCall{call}}, llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, ToolFailed: res.IsError || res.CommandFailed, Text: result})
 		return res
 	}
 	err := provider.RunSession(ctx, req, callback, func(event llm.Event) {

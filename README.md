@@ -410,6 +410,11 @@ available defaults. A price of zero means free. Use **↺** to clear an override
 The request output limit is distinct from the model's maximum output.
 
 - Hover over the composer ring for estimated context occupancy and cost.
+  After a measured response, the assistant uses the provider's input and
+  output counts as a baseline and estimates only new content, such as tool
+  results and drafts. Before sending, it checks the model, system prompt,
+  tools and message prefix. When they change or no baseline is available,
+  it estimates the full request locally. Category breakdowns are estimates.
   Click it or enter `/usage` to inspect input budgets, token categories, cache
   usage and estimated USD by provider and model. A dash means unavailable.
   Estimates use reported token counts and the rates at request time, including

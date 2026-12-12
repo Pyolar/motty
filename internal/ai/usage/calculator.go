@@ -4,12 +4,14 @@ package usage
 import (
 	"encoding/json"
 	"math/big"
+	"motty/internal/ai/contextmgr"
 	"motty/internal/ai/llm"
 	"motty/internal/ai/modelcatalog"
 	"time"
 )
 
 type Record struct {
+	Context                   contextmgr.Snapshot
 	ID, Provider, Model, Kind string
 	Created                   time.Time
 	Tokens                    llm.Usage
@@ -20,7 +22,7 @@ type Record struct {
 
 func New(provider, model, kind string, u llm.Usage, p modelcatalog.Prices) Record {
 	n, ok := Cost(u, p)
-	return Record{llm.NewSessionID(), provider, model, kind, time.Now(), u, p, n, ok}
+	return Record{ID: llm.NewSessionID(), Provider: provider, Model: model, Kind: kind, Created: time.Now(), Tokens: u, Prices: p, NanoUSD: n, Complete: ok}
 }
 func Cost(u llm.Usage, p modelcatalog.Prices) (int64, bool) {
 	if u == (llm.Usage{}) {

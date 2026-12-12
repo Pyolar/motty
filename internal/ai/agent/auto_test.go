@@ -64,3 +64,24 @@ func TestOptionalCompactionFailure(t *testing.T) {
 		t.Fatal(e, s)
 	}
 }
+
+func TestUnknownWindowRecovery(t *testing.T) {
+	rejected := &llm.HTTPError{StatusCode: 400, Body: "context_length_exceeded"}
+	for _, enabled := range []bool{false, true} {
+		p := &fakeProvider{turns: []turn{{err: rejected}, {events: []llm.Event{text("goal"), done(1, 1)}}, {events: []llm.Event{text("done"), done(1, 1)}}}}
+		got, e := Run(t.Context(), Config{Provider: p, AutoCompact: enabled}, compactHistory(), "retry", func(Event) {})
+		if enabled {
+			if e != nil || len(p.reqs) != 3 || len(got) != 2 {
+				t.Fatal(e, len(p.reqs), len(got))
+			}
+		} else if e == nil || len(p.reqs) != 1 || len(got) != 0 {
+			t.Fatal("rejected draft entered history")
+		}
+	}
+}
+
+func TestStreamOverflowClassification(t *testing.T) {
+	if !isOverflow(&llm.ProviderError{Code: "context_length_exceeded", Message: "invalid input"}) || isOverflow(&llm.ProviderError{Code: "rate_limit_exceeded"}) {
+		t.Fatal("stream error classification")
+	}
+}

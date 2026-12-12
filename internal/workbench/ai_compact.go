@@ -35,7 +35,7 @@ func (s *State) requestAICompact() {
 		return
 	}
 	a.meter.queued = false
-	if contextmgr.RecentStart(a.history) <= a.meter.cp.Count {
+	if contextmgr.CompactEnd(a.history, a.meter.cp.Count, 0) <= a.meter.cp.Count {
 		a.notice = s.compactText(2)
 		return
 	}
@@ -53,7 +53,7 @@ func (s *State) requestAICompact() {
 		a.notice = s.messages.AISettings.ContextInvalid
 		return
 	}
-	cfg := agent.Config{Provider: s.aiProvider(p), Model: model, Limits: info.Limit, MaxTokens: n}
+	cfg := agent.Config{Provider: s.aiProvider(p), Model: model, Limits: info.Limit, MaxTokens: n, AutoPrune: !a.noPrune, Projection: contextmgr.Projection{Provider: p.ID, Anchor: a.meter.snap.Next, Preview: true}}
 	old := a.meter.cp
 	h := append([]llm.Message(nil), a.history...)
 	id, db := a.conv, a.store
