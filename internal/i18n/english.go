@@ -1989,6 +1989,8 @@ var englishAISettings = AISettingsMessages{
 	ModelProbeFailed:  "Failed",
 	ModelTagReasoning: "reasoning",
 
+	ContextTabs:   "Reasoning|Context|USD / 1M",
+	ContextLabels: "Context window|Max input|Max output|Request output|Input|Output|Cache read|Cache write|Catalog mapping|Offline|Refresh failed|Blank uses automatic values. ↺ clears an override.", ContextInvalid: "Check model limits, mapping and prices.",
 	ModelReasoningTitle:       "Model Reasoning Configuration",
 	ModelReasoningDesc:        "Configure reasoning effort and thinking depth for this model. Persisted across sessions.",
 	ModelReasoningMode:        "Reasoning Mode",

@@ -630,6 +630,7 @@ func (state *State) setAIPanelOpen(open bool) {
 		// The model line reads what the database holds, so open it now rather
 		// than during a paint.
 		_, _ = state.aiStore()
+		state.refreshAICatalog(false)
 	}
 	ai.open = open
 	if !open {

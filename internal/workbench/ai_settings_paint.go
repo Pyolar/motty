@@ -3,6 +3,7 @@ package workbench
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/vivaui/viva/gfx"
@@ -1002,7 +1003,22 @@ func (state *State) declareAIReasoning() {
 		Layer: dialogLayer, Scope: dialogScope,
 		CloseID: hitAISetFormClose,
 	})
-	dialog.Body(func() { state.declareAIReasoningBody(bodyHeight) })
+	dialog.Body(func() {
+		ui.Column().FillWidth().Gap(8).Children(func() {
+			p, _ := state.aiProviderByID(cfg.reasoningProviderID)
+			if !store.IsCLIKind(p.Kind) {
+				ui.Choice(&cfg.limits.tab, []int{0, 1, 2}, func(i int) string { return strings.Split(m.ContextTabs, "|")[i] }).FillWidth()
+			}
+			if cfg.limits.tab == 0 {
+				state.declareAIReasoningBody(bodyHeight)
+			} else {
+				state.declareLimits()
+			}
+			if cfg.limits.invalid {
+				ui.Text(m.ContextInvalid)
+			}
+		})
+	})
 	dialog.Footer(func() {
 		if ui.Button(state.messages.Cancel).Secondary().Shrink(0).Clicked() {
 			ui.After(func() { state.aiDialogClick(hitAISetReasoningCancel) })

@@ -78,7 +78,7 @@ func (e *LimitError) Error() string {
 // Is makes errors.Is(err, ErrTooLarge) true.
 func (e *LimitError) Is(target error) bool { return target == ErrTooLarge }
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 var migrations = [...]string{
 	// version 1
@@ -156,6 +156,7 @@ var migrations = [...]string{
 	// version 10: metadata for models discovered from the Codex catalog.
 	`ALTER TABLE models ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
 	ALTER TABLE models ADD COLUMN discovered INTEGER NOT NULL DEFAULT 0;`,
+	`CREATE TABLE model_overrides (provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE, model_name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(provider_id,model_name));`,
 }
 
 const sqliteMagic = "SQLite format 3\x00"

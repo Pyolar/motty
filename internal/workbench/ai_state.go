@@ -145,6 +145,7 @@ func defaultAISettings() aiSettings {
 // aiState is everything the assistant keeps in a window. It costs nothing until
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
+	catalog               aiCatalog
 	noteMentions          []aiNoteReference
 	requestNoteReferences []aiNoteReference
 	targetNamespace       string // distinguishes stored context across window lifetimes
@@ -321,6 +322,8 @@ func (state *State) aiStore() (*store.Store, error) {
 		return nil, err
 	}
 	ai.store = opened
+	offline, _, _ := opened.Setting("catalog_offline")
+	ai.catalog.offline = offline == "true"
 	state.adoptRecordedProviders(opened)
 	state.reloadAI()
 	return opened, nil
@@ -930,6 +933,11 @@ func (state *State) aiSendIn(fresh bool) bool {
 		ai.notice = err.Error()
 		return false
 	}
+	_, maxOutput, limitErr := state.modelLimits(provider, model)
+	if limitErr != nil {
+		ai.notice = state.messages.AISettings.ContextInvalid
+		return false
+	}
 	target := state.aiTarget()
 	extras := state.aiExtraTargets()
 	references := state.aiRequestReferences(question)
@@ -1018,6 +1026,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 		ai.session = llm.NewSessionID()
 	}
 	config := agent.Config{
+		MaxTokens:         maxOutput,
 		Provider:          state.aiProvider(provider),
 		Model:             model,
 		SessionID:         ai.session,

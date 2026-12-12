@@ -1989,6 +1989,8 @@ var traditionalAISettings = AISettingsMessages{
 	ModelProbeFailed:  "失敗",
 	ModelTagReasoning: "推理",
 
+	ContextTabs:   "思考|上下文|美元 / 百萬 Token",
+	ContextLabels: "上下文視窗|最大輸入|最大輸出|本次輸出上限|輸入|輸出|快取讀取|快取寫入|目錄映射|離線模式|重新整理失敗|留空使用自動值，↺ 清除手動設定。", ContextInvalid: "請檢查模型限制、映射和價格。",
 	ModelReasoningTitle:       "模型思考設定",
 	ModelReasoningDesc:        "為該模型設定推理努力程度與思考深度控制。儲存後永久生效。",
 	ModelReasoningMode:        "思考模式",
