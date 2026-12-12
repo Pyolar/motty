@@ -29,3 +29,20 @@ func TestProjectedToolBudget(t *testing.T) {
 		t.Fatal(e, s)
 	}
 }
+
+func TestModelOutputCeiling(t *testing.T) {
+	l := modelcatalog.Limits{Context: 8192, Output: 8192}
+	for _, maximum := range []int{0, 1024, 8192} {
+		s, err := Measure(llm.Request{MaxTokens: maximum, Messages: []llm.Message{{Role: llm.RoleUser, Text: "hello"}}}, l)
+		if err != nil || s.Budget <= s.Used {
+			t.Fatal(s, err)
+		}
+		want := maximum
+		if maximum == 8192 {
+			want = 8192 - s.Used - 246
+		}
+		if got := s.OutputLimit(maximum); got != want {
+			t.Fatal(got, want)
+		}
+	}
+}

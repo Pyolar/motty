@@ -19,7 +19,8 @@ func TestAIContextFlow(t *testing.T) {
 	a := &s.ai
 	a.settings.keepHistory = true
 	price := json.Number("1")
-	v := modelcatalog.Overrides{MaxTokens: 1024}
+	var v modelcatalog.Overrides
+	v.Limit.Output = 1024
 	v.Limit.Context = 128000
 	v.Cost.Input = &price
 	v.Cost.Output = &price
@@ -73,7 +74,8 @@ func TestAIContextFlow(t *testing.T) {
 
 func TestAIContextDraftRecovery(t *testing.T) {
 	s, _ := assistantSession(t, &scriptedModel{})
-	v := modelcatalog.Overrides{MaxTokens: 512}
+	var v modelcatalog.Overrides
+	v.Limit.Output = 512
 	v.Limit.Context = 8192
 	if e := s.ai.store.SaveOverrides("p", "m", v); e != nil {
 		t.Fatal(e)

@@ -2106,7 +2106,7 @@ func (state *State) aiSaveModelReasoning() {
 	if err == nil {
 		p, _ := state.aiProviderByID(cfg.reasoningProviderID)
 		v, ok := cfg.limits.parse()
-		_, _, e := state.effectiveLimits(p, cfg.reasoningModelName, v)
+		_, e := state.effectiveLimits(p, cfg.reasoningModelName, v)
 		if !ok || e != nil {
 			cfg.limits.invalid = true
 			return

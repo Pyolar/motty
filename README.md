@@ -407,7 +407,7 @@ provider credentials or chat messages. Select **Offline** to disable refresh.
 For an unrecognized endpoint, enter a catalog mapping such as
 `openai/gpt-5`, or fill in limits and prices directly. Blank fields use
 available defaults. A price of zero means free. Use **↺** to clear an override.
-The request output limit is distinct from the model's maximum output.
+Chat requests use the model’s maximum output when known.
 
 - Hover over the composer ring for estimated context occupancy and cost.
   After a measured response, the assistant uses the provider's input and

@@ -37,10 +37,10 @@ func (s *State) updateAIMeter() {
 	if !ok {
 		return
 	}
-	m, n, _ := s.modelLimits(p, a.modelName)
+	m, _ := s.modelLimits(p, a.modelName)
 	old := a.meter.snap
 	projection := contextmgr.Projection{Provider: p.ID, Anchor: old.Next, Preview: true}
-	_, snap, _ := projection.Project(llm.Request{Model: a.modelName, Messages: a.meter.cp.Apply(a.history), MaxTokens: n}, m.Limit, !a.noPrune, false)
+	_, snap, _ := projection.Project(llm.Request{Model: a.modelName, Messages: a.meter.cp.Apply(a.history), MaxTokens: m.Limit.Output}, m.Limit, !a.noPrune, false)
 	if snap.Measured > 0 {
 		snap.Next = old.Next
 	} else if old.Model == snap.Model && (old.Next == nil || old.Next.Provider == p.ID) {

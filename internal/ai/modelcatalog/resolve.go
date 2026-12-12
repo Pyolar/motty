@@ -8,8 +8,7 @@ import (
 
 type Overrides struct {
 	Model
-	Mapping   string
-	MaxTokens int
+	Mapping string
 }
 
 func Provider(base, id string) string {

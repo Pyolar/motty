@@ -48,12 +48,12 @@ func (s *State) requestAICompact() {
 	if !ready {
 		return
 	}
-	info, n, e := s.modelLimits(p, model)
+	info, e := s.modelLimits(p, model)
 	if e != nil {
 		a.notice = s.messages.AISettings.ContextInvalid
 		return
 	}
-	cfg := agent.Config{Provider: s.aiProvider(p), Model: model, Limits: info.Limit, MaxTokens: n, AutoPrune: !a.noPrune, Projection: contextmgr.Projection{Provider: p.ID, Anchor: a.meter.snap.Next, Preview: true}}
+	cfg := agent.Config{Provider: s.aiProvider(p), Model: model, Limits: info.Limit, MaxTokens: info.Limit.Output, AutoPrune: !a.noPrune, Projection: contextmgr.Projection{Provider: p.ID, Anchor: a.meter.snap.Next, Preview: true}}
 	old := a.meter.cp
 	h := append([]llm.Message(nil), a.history...)
 	id, db := a.conv, a.store

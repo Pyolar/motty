@@ -11,7 +11,6 @@ import (
 
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
-	"motty/internal/ai/llm"
 	"motty/internal/ai/modelcatalog"
 	"motty/internal/ai/store"
 )
@@ -24,8 +23,8 @@ type aiCatalog struct {
 }
 type aiLimitsForm struct {
 	tab     int
-	values  [9]text.Editor
-	fields  [9]ui.Field
+	values  [8]text.Editor
+	fields  [8]ui.Field
 	invalid bool
 }
 
@@ -74,59 +73,36 @@ func (s *State) refreshAICatalog(force bool) {
 	}()
 }
 
-func resolveOutput(v, cap, def int) (int, error) {
-	if v < 0 || cap < 0 || cap > 0 && v > cap {
-		return 0, errors.New("invalid output limit")
-	}
-	if v > 0 {
-		return v, nil
-	}
-	if cap > 0 {
-		return min(cap, def), nil
-	}
-	return def, nil
-}
-func (s *State) modelLimits(p store.Provider, name string) (modelcatalog.Model, int, error) {
+func (s *State) modelLimits(p store.Provider, name string) (modelcatalog.Model, error) {
 	if s.ai.store == nil || store.IsCLIKind(p.Kind) {
-		return modelcatalog.Model{}, 0, nil
+		return modelcatalog.Model{}, nil
 	}
 	v, e := s.ai.store.Overrides(p.ID, name)
 	if e != nil {
-		return modelcatalog.Model{}, 0, e
+		return modelcatalog.Model{}, e
 	}
 	return s.effectiveLimits(p, name, v)
 }
-func (s *State) effectiveLimits(p store.Provider, name string, v modelcatalog.Overrides) (modelcatalog.Model, int, error) {
+func (s *State) effectiveLimits(p store.Provider, name string, v modelcatalog.Overrides) (modelcatalog.Model, error) {
 	m := modelcatalog.Resolve(s.ai.catalog.data, s.ai.catalog.data.Provider(p.BaseURL, p.ID), name, v)
-	def := 0
-	if v.Limit.Output > 0 {
-		def = v.Limit.Output
+	if m.Limit.Context > 0 && (m.Limit.Input > m.Limit.Context || m.Limit.Output > m.Limit.Context) {
+		return m, errors.New("invalid context limit")
 	}
-	if p.Kind == store.KindAnthropic && m.Limit.Output > 0 {
-		def = llm.AnthropicDefaultOutput(s.aiEffectiveReasoningEffort())
-	}
-	if m.Limit.Context > 0 && v.MaxTokens == 0 && def >= m.Limit.Context {
-		def = m.Limit.Context / 4
-	}
-	n, e := resolveOutput(v.MaxTokens, m.Limit.Output, def)
-	if m.Limit.Context > 0 && (n >= m.Limit.Context || m.Limit.Input > m.Limit.Context || m.Limit.Output > m.Limit.Context) {
-		e = errors.New("invalid context limit")
-	}
-	return m, n, e
+	return m, nil
 }
 
-func valuesOf(v modelcatalog.Overrides) (a [9]string) {
-	for i, n := range []int{v.Limit.Context, v.Limit.Input, v.Limit.Output, v.MaxTokens} {
+func valuesOf(v modelcatalog.Overrides) (a [8]string) {
+	for i, n := range []int{v.Limit.Context, v.Limit.Input, v.Limit.Output} {
 		if n > 0 {
 			a[i] = strconv.Itoa(n)
 		}
 	}
 	for i, n := range []*json.Number{v.Cost.Input, v.Cost.Output, v.Cost.Read, v.Cost.Write} {
 		if n != nil {
-			a[4+i] = n.String()
+			a[3+i] = n.String()
 		}
 	}
-	a[8] = v.Mapping
+	a[7] = v.Mapping
 	return
 }
 func (s *State) openLimits(p store.Provider, name string) {
@@ -145,7 +121,7 @@ func (s *State) openLimits(p store.Provider, name string) {
 	}
 }
 func (f *aiLimitsForm) parse() (v modelcatalog.Overrides, ok bool) {
-	for i, d := range []*int{&v.Limit.Context, &v.Limit.Input, &v.Limit.Output, &v.MaxTokens} {
+	for i, d := range []*int{&v.Limit.Context, &v.Limit.Input, &v.Limit.Output} {
 		raw := strings.TrimSpace(f.values[i].String())
 		if raw == "" {
 			continue
@@ -157,7 +133,7 @@ func (f *aiLimitsForm) parse() (v modelcatalog.Overrides, ok bool) {
 		*d = n
 	}
 	for i, d := range []**json.Number{&v.Cost.Input, &v.Cost.Output, &v.Cost.Read, &v.Cost.Write} {
-		raw := strings.TrimSpace(f.values[4+i].String())
+		raw := strings.TrimSpace(f.values[3+i].String())
 		if raw == "" {
 			continue
 		}
@@ -168,7 +144,7 @@ func (f *aiLimitsForm) parse() (v modelcatalog.Overrides, ok bool) {
 		}
 		*d = &n
 	}
-	v.Mapping = strings.TrimSpace(f.values[8].String())
+	v.Mapping = strings.TrimSpace(f.values[7].String())
 	if v.Mapping != "" {
 		a, b, _ := strings.Cut(v.Mapping, "/")
 		if a == "" || b == "" {
@@ -187,11 +163,11 @@ func (s *State) declareLimits() {
 	v, _ := f.parse()
 	auto := modelcatalog.Resolve(c.data, c.data.Provider(p.BaseURL, p.ID), cfg.reasoningModelName, modelcatalog.Overrides{Mapping: v.Mapping})
 	hints := valuesOf(modelcatalog.Overrides{Model: auto})
-	hints[8] = "provider/model"
+	hints[7] = "provider/model"
 	ui.Column().FillWidth().Gap(10).Children(func() {
-		indices := []int{8, 0, 1, 2, 3}
+		indices := []int{7, 0, 1, 2}
 		if f.tab == 2 {
-			indices = []int{4, 5, 6, 7}
+			indices = []int{3, 4, 5, 6}
 		}
 		for _, i := range indices {
 			ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
@@ -212,7 +188,7 @@ func (s *State) declareLimits() {
 		}
 		ui.Column().FillWidth().Height(1).Background(s.pal.line)
 		ui.Row().FillWidth().Gap(8).Items(ui.Center).Children(func() {
-			if ui.Switch(&c.offline, labels[9]).Small().Changed() {
+			if ui.Switch(&c.offline, labels[8]).Small().Changed() {
 				ui.After(func() {
 					if s.ai.store != nil {
 						_ = s.ai.store.SetSetting("catalog_offline", strconv.FormatBool(c.offline))
@@ -227,9 +203,9 @@ func (s *State) declareLimits() {
 			if c.busy {
 				ui.Spinner().Size(14, 14)
 			} else if c.failed {
-				ui.Text(labels[10]).Color(s.pal.warning)
+				ui.Text(labels[9]).Color(s.pal.warning)
 			}
 		})
-		ui.Paragraph(labels[11], 2).FontSize(aiSizes.small).Color(s.pal.muted)
+		ui.Paragraph(labels[10], 2).FontSize(aiSizes.small).Color(s.pal.muted)
 	})
 }

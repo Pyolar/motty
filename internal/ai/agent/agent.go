@@ -350,6 +350,7 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 				err = prepErr
 				break
 			}
+			view.MaxTokens = snap.OutputLimit(view.MaxTokens)
 			visible := false
 			var u llm.Usage
 			text, calls, thinking, u, stop, err = stream(ctx, cfg.Provider, view, turn, func(ev Event) { visible = true; emit(ev) })

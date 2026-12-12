@@ -11,6 +11,8 @@ import (
 
 var ErrFull = errors.New("context limit exceeded")
 
+func safetyMargin(window int) int { return min((window*3+99)/100, 4096) }
+
 func Budget(window, inputCap, reserve int) (int, error) {
 	if window <= 0 {
 		return 0, nil
@@ -19,7 +21,7 @@ func Budget(window, inputCap, reserve int) (int, error) {
 	if inputCap > 0 {
 		n = min(n, inputCap)
 	}
-	n -= min((window*3+99)/100, 4096)
+	n -= safetyMargin(window)
 	if n <= 0 {
 		return 0, ErrFull
 	}
@@ -96,10 +98,21 @@ func Measure(req llm.Request, limits modelcatalog.Limits) (Snapshot, error) {
 
 func requestBudget(req llm.Request, limits modelcatalog.Limits) (int, error) {
 	reserve := req.MaxTokens
-	if reserve == 0 {
+	// Some catalogs report the whole shared window as the output ceiling.
+	// Keep room for input and bound the actual output after projection.
+	if reserve == 0 || (limits.Context > 0 && reserve >= limits.Context-safetyMargin(limits.Context)) {
 		reserve = min(4096, limits.Context/4)
 	}
 	return Budget(limits.Context, limits.Input, reserve)
+}
+
+// OutputLimit keeps the configured maximum unless it exceeds the space
+// remaining after the final input and safety margin. Zero means provider default.
+func (s Snapshot) OutputLimit(maximum int) int {
+	if s.Window <= 0 || maximum <= 0 {
+		return maximum
+	}
+	return min(maximum, max(0, s.Window-s.Used-safetyMargin(s.Window)))
 }
 
 func Project(req llm.Request, limits modelcatalog.Limits, prune, emergency bool) (llm.Request, Snapshot, error) {

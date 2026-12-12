@@ -959,7 +959,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 		ai.notice = err.Error()
 		return false
 	}
-	info, maxOutput, limitErr := state.modelLimits(provider, model)
+	info, limitErr := state.modelLimits(provider, model)
 	if limitErr != nil {
 		ai.notice = state.messages.AISettings.ContextInvalid
 		return false
@@ -1054,7 +1054,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 		ai.session = llm.NewSessionID()
 	}
 	config := agent.Config{
-		MaxTokens:         maxOutput,
+		MaxTokens:         info.Limit.Output,
 		Provider:          state.aiProvider(provider),
 		Model:             model,
 		SessionID:         ai.session,
