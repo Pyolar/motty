@@ -46,6 +46,9 @@ func TestAIContextFlow(t *testing.T) {
 	}
 	s.runCommand("/compact")
 	pumpUntil(t, s, "manual compact", func() bool { return a.meter.job == nil })
+	if last := a.items[len(a.items)-1]; last.kind != aiCompacted || last.text != s.compactText(6) {
+		t.Fatalf("unexpected compaction status: %q", last.text)
+	}
 	id := a.conv
 	s.aiNewConversation()
 	s.aiOpenConversation(id)

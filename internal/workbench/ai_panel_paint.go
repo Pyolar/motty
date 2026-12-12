@@ -394,6 +394,8 @@ func (state *State) aiBuild(canvas *gfx.Canvas, view *aiRowView, item *aiItem, w
 			view.detail = aiAttachmentNames(item.attachments)
 			view.height += aiAttachedLine
 		}
+	case aiCompacted:
+		view.height = max(24, aiSizes.smallLine)
 	case aiTargetChange:
 		view.detail = fmt.Sprintf(state.messages.AIPanel.TargetSwitchedFmt, item.text)
 		view.height = 30
@@ -1385,6 +1387,15 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 						f.Text(view.detail).FontSize(aiSizes.small).Color(pal.muted).LineHeight(aiSizes.smallLine).Ellipsis().Shrink(1)
 					})
 				}
+			})
+		})
+	case aiCompacted:
+		root.Children(func() {
+			f.Row().Height(view.height).Fill().Gap(6).Items(ui.Center).Children(func() {
+				f.Column().Grow(1)
+				f.Icon(lucideIcons[iconCircleCheck]).Size(14, 14).Color(pal.muted).Shrink(0)
+				f.Text(item.text).FontSize(aiSizes.small).Color(pal.muted).LineHeight(aiSizes.smallLine).MaxWidth(max(view.width-36, 0)).Ellipsis()
+				f.Column().Grow(1)
 			})
 		})
 	case aiTargetChange:

@@ -3,7 +3,6 @@ package workbench
 import (
 	"context"
 	"errors"
-	"fmt"
 	"motty/internal/ai/agent"
 	"motty/internal/ai/contextmgr"
 	"motty/internal/ai/llm"
@@ -102,20 +101,16 @@ func (s *State) requestAICompact() {
 			case err != nil:
 				a.notice = st.compactText(5)
 			default:
-				st.showCheckpoint(cp, records)
+				st.showCheckpoint(cp)
 			}
 		})
 	}()
 }
-func (s *State) showCheckpoint(cp contextmgr.Checkpoint, records []usage.Record) {
+func (s *State) showCheckpoint(cp contextmgr.Checkpoint) {
 	a := &s.ai
 	a.meter.cp = cp
 	s.updateAIMeter()
-	msg := fmt.Sprintf("%s · %s → %s tokens · %s %d", s.compactText(6), groupDigits(cp.Before), groupDigits(cp.After), s.compactText(7), cp.Pruned)
-	if !a.hideCost {
-		msg += " · " + s.costText(records)
-	}
-	a.appendItem(aiItem{kind: aiNotice, text: msg})
+	a.appendItem(aiItem{kind: aiCompacted, text: s.compactText(6)})
 	s.aiMessagesToEnd()
 }
 
@@ -131,10 +126,8 @@ func (s *State) configureCompaction(cfg *agent.Config, run *aiRun, p store.Provi
 	cfg.Checkpoint = a.meter.cp
 	id, db, n := a.conv, a.store, len(a.history)
 	persist := id != 0 && db != nil && a.settings.keepHistory
-	var records []usage.Record
 	cfg.OnCompactUsage = func(u llm.Usage) {
 		r := usage.New(p.ID, cfg.Model, "compact", u, prices)
-		records = append(records, r)
 		s.aiPost(func(st *State) {
 			if st.ai.run != run {
 				return
@@ -153,10 +146,9 @@ func (s *State) configureCompaction(cfg *agent.Config, run *aiRun, p store.Provi
 				return e
 			}
 		}
-		cost := append([]usage.Record(nil), records...)
 		s.aiPost(func(st *State) {
 			if st.ai.run == run && st.ai.conv == id {
-				st.showCheckpoint(cp, cost)
+				st.showCheckpoint(cp)
 			}
 		})
 		return nil

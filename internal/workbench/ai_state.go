@@ -35,6 +35,7 @@ const (
 	aiReasoning
 	aiTool
 	aiNotice       // something the application says, not the model
+	aiCompacted    // successful context compaction
 	aiTargetChange // the primary connection changed between questions
 )
 
