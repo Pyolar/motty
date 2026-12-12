@@ -420,7 +420,7 @@ Chat requests use the model’s maximum output when known.
   Estimates use reported token counts and the rates at request time, including
   summary calls. Check your provider's invoice for actual charges.
 - Enter `/compact` to summarize earlier rounds with the selected model.
-  Summaries may omit details. Review them in `/usage`. Local history stays
+  Summaries may omit details. Local history stays
   intact. When history is enabled the summary and usage survive reopening.
 - By default the assistant clips large tool results and shortens older ones at
   70% of the available input budget. At 85% it can summarize older rounds,

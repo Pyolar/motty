@@ -1389,7 +1389,7 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 		state.aiSetDraft(run.draft)
 		ai.attachments = append(run.draftFiles, ai.attachments...)
 		if errors.Is(err, contextmgr.ErrFull) {
-			err = errors.New(state.compactText(12))
+			err = errors.New(state.compactText(9))
 		}
 	}
 	if run.stopTimer != nil {

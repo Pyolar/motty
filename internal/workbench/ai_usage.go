@@ -12,17 +12,17 @@ import (
 )
 
 type aiMeter struct {
-	navigated        bool
-	cp               contextmgr.Checkpoint
-	job              *compactJob
-	queued, expanded bool
-	snap             contextmgr.Snapshot
-	records          []usage.Record
-	persisted        int
-	selected         int
-	tab              int
-	dismissed        string
-	open             bool
+	navigated bool
+	cp        contextmgr.Checkpoint
+	job       *compactJob
+	queued    bool
+	snap      contextmgr.Snapshot
+	records   []usage.Record
+	persisted int
+	selected  int
+	tab       int
+	dismissed string
+	open      bool
 }
 
 func usagePercent(n, window int) int {
@@ -144,10 +144,10 @@ func (s *State) usageHint() string {
 	labels := strings.Split(s.messages.AISettings.UsageLabels, "|")
 	hint := s.messages.AISettings.UsageCommand + " · " + usageRatio(v.Used, v.Window)
 	if v.Window > 0 {
-		hint += fmt.Sprintf("\n%s / %s tokens · %s %s", groupDigits(v.Used), groupDigits(v.Window), s.compactText(13), usageRatio(v.Window-v.Used, v.Window))
+		hint += fmt.Sprintf("\n%s / %s tokens · %s %s", groupDigits(v.Used), groupDigits(v.Window), s.compactText(10), usageRatio(v.Window-v.Used, v.Window))
 	}
 	if !s.ai.hideCost && len(s.ai.meter.records) > 0 {
-		hint += "\n" + labels[13] + " " + s.costText(s.ai.meter.records)
+		hint += "\n" + labels[12] + " " + s.costText(s.ai.meter.records)
 	}
 	return hint
 }
@@ -200,7 +200,6 @@ func (s *State) usageColor(pct int) gfx.Color {
 
 func (m *aiMeter) show() {
 	m.tab = 0
-	m.expanded = false
 	m.open = true
 }
 
@@ -221,9 +220,9 @@ func (s *State) declareUsagePanel() {
 			if a.meter.tab == 1 {
 				gap = 5
 			}
-			ui.Column().FillWidth().MinHeight(272).Gap(gap).Children(func() {
+			ui.Column().FillWidth().MinHeight(210).Gap(gap).Children(func() {
 				if a.meter.tab == 2 {
-					s.declareMeterPreferences(labels[14])
+					s.declareMeterPreferences(labels[13])
 					return
 				}
 				var u llm.Usage
@@ -238,16 +237,16 @@ func (s *State) declareUsagePanel() {
 				}
 				divider := func() { ui.Column().FillWidth().Height(1).Background(s.pal.line) }
 				if a.meter.tab == 1 {
-					for i, n := range []int{v.System, v.Tools, v.Messages, v.Results, v.Summary} {
+					for i, n := range []int{v.System, v.Tools, v.Messages + v.Summary, v.Results} {
 						row(labels[i+3], groupDigits(n))
 					}
 					if v.Measured > 0 {
-						row(labels[15], groupDigits(v.Measured))
-						row(labels[16], groupDigits(v.Used-v.Measured))
+						row(labels[14], groupDigits(v.Measured))
+						row(labels[15], groupDigits(v.Used-v.Measured))
 					}
 					divider()
 					for i, n := range []int{u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens} {
-						row(labels[i+8], groupDigits(n))
+						row(labels[i+7], groupDigits(n))
 					}
 					if !a.hideCost && len(a.meter.records) > 0 {
 						divider()
@@ -276,23 +275,9 @@ func (s *State) declareUsagePanel() {
 					row(labels[1], groupDigits(v.Used)+" / "+window)
 					row(labels[2], budget)
 				})
-				row(labels[12], groupDigits(u.InputTokens+u.OutputTokens))
+				row(labels[11], groupDigits(u.InputTokens+u.OutputTokens))
 				if !a.hideCost {
-					row(labels[13], s.costText(a.meter.records))
-				}
-				if cp := a.meter.cp; cp.Count > 0 {
-					divider()
-					row(s.compactText(8), fmt.Sprintf("%d · %s tokens", cp.Times, groupDigits(cp.Released)))
-					icon := iconChevronRight
-					if a.meter.expanded {
-						icon = iconChevronDown
-					}
-					if ui.Button(s.compactText(9)).Icon(lucideIcons[icon]).Small().Ghost().Clicked() {
-						a.meter.expanded = !a.meter.expanded
-					}
-					if a.meter.expanded {
-						ui.Paragraph(cp.Summary, 8).Color(s.pal.muted)
-					}
+					row(labels[12], s.costText(a.meter.records))
 				}
 			})
 		})
@@ -330,13 +315,13 @@ func (s *State) declareModelCosts(row func(string, string)) {
 			source := "—"
 			switch {
 			case p.FromCatalog && p.Manual:
-				source = "models.dev + " + s.compactText(15)
+				source = "models.dev + " + s.compactText(12)
 			case p.FromCatalog:
 				source = "models.dev"
 			case p.Manual:
-				source = s.compactText(15)
+				source = s.compactText(12)
 			}
-			row(s.compactText(14), source)
+			row(s.compactText(11), source)
 		}
 	}
 }
@@ -365,8 +350,8 @@ func (s *State) declareMeterPreferences(costLabel string) {
 			}
 		})
 	}
-	toggle(s.compactText(11), "ai.no_compact", &a.noCompact, true)
-	toggle(s.compactText(10), "ai.no_prune", &a.noPrune, true)
-	toggle(s.compactText(16), "ai.cache_output", &a.cacheOutput, false)
+	toggle(s.compactText(8), "ai.no_compact", &a.noCompact, true)
+	toggle(s.compactText(7), "ai.no_prune", &a.noPrune, true)
+	toggle(s.compactText(13), "ai.cache_output", &a.cacheOutput, false)
 	toggle(costLabel, "ai.hide_cost", &a.hideCost, true)
 }

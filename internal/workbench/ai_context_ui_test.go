@@ -27,14 +27,23 @@ func TestAIContextControls(t *testing.T) {
 	if s.ai.input.String() != "/\n" {
 		t.Fatalf("shift enter %q", s.ai.input.String())
 	}
+	s.ai.meter.cp.Count = 2
+	s.ai.meter.cp.Times = 1
+	s.ai.meter.cp.Released = 12345
+	s.ai.meter.cp.Summary = "hidden-checkpoint"
 	s.runCommand("/usage")
 	_, labels = paintAt(s, panelWide)
 	if !hasText(labels, s.messages.AISettings.UsageCommand) {
 		t.Fatalf("missing usage panel: %q", labels)
 	}
-	for tab, label := range []string{strings.Split(s.messages.AISettings.UsageLabels, "|")[12], strings.Split(s.messages.AISettings.UsageLabels, "|")[8], s.compactText(11)} {
+	for tab, label := range []string{strings.Split(s.messages.AISettings.UsageLabels, "|")[11], strings.Split(s.messages.AISettings.UsageLabels, "|")[7], s.compactText(8)} {
 		s.ai.meter.tab = tab
 		_, texts := paintAt(s, panelWide)
+		for _, text := range texts {
+			if strings.Contains(text, "12,345 tokens") || strings.Contains(text, "hidden-checkpoint") || text == "Summary" || text == "摘要" {
+				t.Fatalf("tab %d exposed compaction details: %q", tab, text)
+			}
+		}
 		if !hasText(texts, label) {
 			t.Fatalf("tab %d missing %q: %v", tab, label, texts)
 		}

@@ -201,7 +201,7 @@ func (s *State) declareLimits() {
 						}
 						return
 					}
-					ui.Text(s.compactText(15)).FontSize(aiSizes.small).Color(s.pal.muted).Grow(1)
+					ui.Text(s.compactText(12)).FontSize(aiSizes.small).Color(s.pal.muted).Grow(1)
 					if ui.Button(s.messages.AISettings.ContextReset+" · "+labels[i]).Icon(lucideIcons[iconRefresh]).IconOnly().Ghost().Size(28, 28).Shrink(0).Tooltip(s.messages.AISettings.ContextReset).Clicked() {
 						f.values[i] = text.Editor{}
 					}
