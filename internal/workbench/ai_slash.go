@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var aiCommands = []string{"/usage"}
+var aiCommands = []string{"/compact", "/usage"}
 
 func matchAICommands(value string, composing bool) []string {
 	if composing || !strings.HasPrefix(value, "/") {
@@ -36,6 +36,9 @@ func (s *State) commandKey(k gfx.Key) bool {
 		return false
 	}
 	i := a.meter.selected % len(list)
+	if k == gfx.KeyUp || k == gfx.KeyDown {
+		a.meter.navigated = true
+	}
 	switch k {
 	case gfx.KeyEscape:
 		a.meter.dismissed = a.input.String()
@@ -48,6 +51,9 @@ func (s *State) commandKey(k gfx.Key) bool {
 		a.input.Insert(list[i])
 		a.meter.selected = 0
 	case gfx.KeyEnter:
+		if a.input.String() != list[i] && !a.meter.navigated {
+			return s.commandKey(gfx.KeyTab)
+		}
 		s.runCommand(list[i])
 	default:
 		return false
@@ -59,7 +65,10 @@ func (s *State) runCommand(name string) {
 	a.input = text.Editor{}
 	a.meter.selected = 0
 	a.meter.dismissed = ""
+	a.meter.navigated = false
 	switch name {
+	case "/compact":
+		s.requestAICompact()
 	case "/usage":
 		a.meter.open = true
 	}
@@ -79,7 +88,11 @@ func (s *State) declareCommands() {
 			id := hitAICommands.At(i)
 			ui.Row().FillWidth().Height(32).Items(ui.Center).Gap(12).PadX(8).Radius(radius.item).Background(bg).HitWith(id, name, gfx.HitOptions{Role: gfx.RoleButton, SkipTab: true}).Children(func() {
 				ui.Text(name).Color(s.pal.text)
-				ui.Text(s.messages.AISettings.UsageCommand).Color(s.pal.muted).Ellipsis()
+				desc := s.messages.AISettings.UsageCommand
+				if name == "/compact" {
+					desc = s.compactText(0)
+				}
+				ui.Text(desc).Color(s.pal.muted).Ellipsis()
 			})
 		}
 	})

@@ -26,9 +26,7 @@ func Cost(u llm.Usage, p modelcatalog.Prices) (int64, bool) {
 	if u == (llm.Usage{}) {
 		return 0, false
 	}
-	if u.InputTokens > 200000 && p.Long != nil {
-		p = *p.Long
-	}
+	p = p.At(u.InputTokens)
 	counts := []int{u.InputTokens - u.CacheReadTokens - u.CacheWriteTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens}
 	sum := new(big.Rat)
 	complete := true

@@ -86,3 +86,22 @@ func Measure(req llm.Request, limits modelcatalog.Limits) (Snapshot, error) {
 	n, e := Budget(limits.Context, limits.Input, reserve)
 	return Snapshot{b, limits.Context, n, b.Total(), req.Model}, e
 }
+
+// Project uses the same tool-result view for the composer and the wire request.
+// Truncation never changes the stored transcript or the current tool protocol.
+func Project(req llm.Request, limits modelcatalog.Limits, prune, emergency bool) (llm.Request, Snapshot, error) {
+	if prune {
+		req.Messages = append([]llm.Message(nil), req.Messages...)
+		for i, m := range req.Messages {
+			if m.Role == llm.RoleTool {
+				req.Messages[i].Text = Clip(m.Text, 4096)
+			}
+		}
+	}
+	snap, e := Measure(req, limits)
+	if e == nil && prune && (emergency || snap.Budget > 0 && snap.Used*100 >= 70*snap.Budget) {
+		req.Messages, _ = Prune(req.Messages, 512, nil)
+		snap, e = Measure(req, limits)
+	}
+	return req, snap, e
+}

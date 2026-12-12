@@ -282,7 +282,7 @@ func (state *State) declareAIBottom(body *aiBody, boxHeight float32) {
 // at the right. Extra options sit above it when the panel is narrow.
 func (state *State) declareAIComposerRow(body *aiBody) {
 	ai := &state.ai
-	running := ai.run != nil
+	running := ai.run != nil || ai.meter.job != nil
 	_, hasModel := state.aiModelText()
 	disabled := !running && (!state.aiCanSend() || !hasModel)
 	_, _, hasReasoning := state.aiCurrentModelReasoning()

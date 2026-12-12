@@ -185,6 +185,11 @@ func anthropicThinkingBudget(effort string) int {
 	return 0
 }
 
+// AnthropicDefaultOutput reserves thinking tokens as well as the answer.
+func AnthropicDefaultOutput(effort string) int {
+	return defaultAnthropicMaxTokens + anthropicThinkingBudget(effort)
+}
+
 func (p *anthropic) buildBody(req Request) ([]byte, error) {
 	if err := validateRequest(req); err != nil {
 		return nil, err
@@ -198,7 +203,7 @@ func (p *anthropic) buildBody(req Request) ([]byte, error) {
 		switch {
 		case req.MaxTokens <= 0:
 			// No limit was asked for, so make room for the answer after the thinking.
-			out.MaxTokens = budget + defaultAnthropicMaxTokens
+			out.MaxTokens = AnthropicDefaultOutput(req.ReasoningEffort)
 		case budget >= req.MaxTokens:
 			// The caller's limit stands: the budget must stay below it.
 			budget = req.MaxTokens - 1

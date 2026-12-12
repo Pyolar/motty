@@ -84,6 +84,9 @@ type aiAnswer struct {
 // aiRun is one model leg in flight. An Ask escalation and its retry share
 // request-level statistics across two legs.
 type aiRun struct {
+	draft      string
+	draftFiles []aiAttachment
+	draftStart int
 	stats      aiRunStats
 	usageBase  llm.Usage
 	target     gate.SessionInfo
@@ -147,6 +150,7 @@ func defaultAISettings() aiSettings {
 // aiState is everything the assistant keeps in a window. It costs nothing until
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
+	noPrune, noCompact    bool
 	meter                 aiMeter
 	hideCost              bool
 	catalog               aiCatalog
@@ -283,6 +287,7 @@ func (state *State) initAI() {
 }
 
 func (state *State) closeAI() {
+	state.cancelCompact()
 	if state.ai.inbox == nil {
 		return
 	}
@@ -330,6 +335,10 @@ func (state *State) aiStore() (*store.Store, error) {
 	ai.catalog.offline = offline == "true"
 	hidden, _, _ := opened.Setting("ai.hide_cost")
 	ai.hideCost = hidden == "true"
+	noPrune, _, _ := opened.Setting("ai.no_prune")
+	ai.noPrune = noPrune == "true"
+	noCompact, _, _ := opened.Setting("ai.no_compact")
+	ai.noCompact = noCompact == "true"
 	state.adoptRecordedProviders(opened)
 	state.reloadAI()
 	return opened, nil
@@ -923,6 +932,9 @@ func (state *State) aiSend() bool { return state.aiSendIn(false) }
 // its own: the one on screen is left once the question is known to go out, and
 // the message box's files, target and model go with the question.
 func (state *State) aiSendIn(fresh bool) bool {
+	if state.ai.meter.job != nil {
+		return false
+	}
 	ai := &state.ai
 	if ai.run != nil {
 		return state.aiInterject()
@@ -1020,6 +1032,8 @@ func (state *State) aiSendIn(fresh bool) bool {
 	ai.needLogin = ""
 	ai.retry = false
 	ai.answerOnly = false
+	draft := ai.input.String()
+	draftStart := len(ai.items)
 	ai.input = text.Editor{}
 	if !retry {
 		ai.attachments = nil
@@ -1090,7 +1104,11 @@ func (state *State) aiSendIn(fresh bool) bool {
 		backend: backend, steerable: ai.mode == agent.ModeAgent && agent.Steerable(config.Provider),
 		scope: config.Gate.Scope,
 	}
+	if !retry {
+		run.draft, run.draftFiles, run.draftStart = draft, attachments, draftStart
+	}
 	config.Limits = info.Limit
+	state.configureCompaction(&config, run, provider, info.Cost)
 	kind := "chat"
 	if ai.mode == agent.ModeAgent {
 		kind = "agent"
@@ -1161,6 +1179,10 @@ func (state *State) aiCancelRun(run *aiRun) {
 }
 
 func (state *State) aiStop() {
+	if state.ai.meter.job != nil {
+		state.cancelCompact()
+		return
+	}
 	state.aiCancelRun(state.ai.run)
 }
 
@@ -1341,6 +1363,17 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	// Messages still waiting never reached the model; they are settled after
 	// this run's own messages are in the history.
 	pending := state.aiTakePending()
+	var rejected *agent.PreflightError
+	if errors.As(err, &rejected) && (run.draft != "" || len(run.draftFiles) > 0) {
+		if run.draftStart < len(ai.items) {
+			ai.replaceItems(ai.items[:run.draftStart])
+		}
+		state.aiSetDraft(run.draft)
+		ai.attachments = append(run.draftFiles, ai.attachments...)
+		if errors.Is(err, contextmgr.ErrFull) {
+			err = errors.New(state.compactText(12))
+		}
+	}
 	if run.stopTimer != nil {
 		run.stopTimer.Stop()
 	}
@@ -1402,6 +1435,9 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	state.flushUsage()
 	state.updateAIMeter()
 	state.aiFinishPending(pending, err == nil && !pendingApproval)
+	if ai.meter.queued && ai.run == nil && !ai.newAfterRun {
+		state.requestAICompact()
+	}
 	if ai.newAfterRun {
 		ai.newAfterRun = false
 		if ai.run == nil {
@@ -1539,6 +1575,7 @@ func (state *State) aiNewConversation() {
 // box holds for the next question stays, so a question sent from the history
 // page takes its files, target and model into the conversation it starts.
 func (state *State) aiResetConversation() {
+	state.cancelCompact()
 	ai := &state.ai
 	ai.replaceItems(nil)
 	ai.history, ai.conv, ai.session, ai.notice = nil, 0, "", ""
@@ -1566,6 +1603,7 @@ func (state *State) aiOpenConversation(id int64) {
 		return
 	}
 	ai.replaceItems(nil)
+	state.cancelCompact()
 	ai.history, ai.conv, ai.session = nil, id, ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	state.aiClearAttachments()

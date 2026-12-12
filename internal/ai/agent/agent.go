@@ -60,8 +60,13 @@ type Event struct {
 
 // Config configures one Run.
 type Config struct {
-	Limits    modelcatalog.Limits
-	OnRequest func(contextmgr.Snapshot, llm.Usage)
+	BeforeCompact          func(int) error
+	AutoPrune, AutoCompact bool
+	Checkpoint             contextmgr.Checkpoint
+	OnCheckpoint           func(contextmgr.Checkpoint) error
+	OnCompactUsage         func(llm.Usage)
+	Limits                 modelcatalog.Limits
+	OnRequest              func(contextmgr.Snapshot, llm.Usage)
 
 	Provider llm.Provider
 	Model    string
@@ -272,8 +277,11 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 		}
 	}
 
+	views := requestView{checkpoint: cfg.Checkpoint}
 	if cfg.Limits.Context == 0 {
-		history = trimHistory(history, cfg.MaxHistoryBytes)
+		history = trimHistory(cfg.Checkpoint.Apply(history), cfg.MaxHistoryBytes)
+		views.checkpoint = contextmgr.Checkpoint{}
+		cfg.AutoCompact = false
 	}
 	msgs := make([]llm.Message, 0, len(history)+8)
 	msgs = append(msgs, history...)
@@ -326,17 +334,31 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 		default:
 			req.Tools = specs
 		}
-		view, snap, prepErr := prepareRequest(req, cfg.Limits)
-		if prepErr != nil {
-			emit(Event{Kind: EventError, Text: prepErr.Error(), Step: turn, Usage: usage})
-			return newMsgs(), prepErr
+		var text, stop string
+		var calls []llm.ToolCall
+		var thinking []llm.ThinkingBlock
+		var err error
+		for attempt := 0; attempt < 2; attempt++ {
+			view, snap, prepErr := views.prepare(ctx, cfg, req, base, attempt > 0)
+			if prepErr != nil {
+				if turn == 1 && attempt == 0 {
+					return nil, &PreflightError{prepErr}
+				}
+				err = prepErr
+				break
+			}
+			visible := false
+			var u llm.Usage
+			text, calls, thinking, u, stop, err = stream(ctx, cfg.Provider, view, turn, func(ev Event) { visible = true; emit(ev) })
+			if cfg.OnRequest != nil {
+				cfg.OnRequest(snap, u)
+			}
+			usage = usage.Add(u)
+			usageIncomplete = usageIncomplete || u == (llm.Usage{})
+			if err == nil || visible || !cfg.AutoCompact || views.attempted || !isOverflow(err) || contextmgr.RecentStart(msgs[:base]) <= views.checkpoint.Count {
+				break
+			}
 		}
-		text, calls, thinking, u, stop, err := stream(ctx, cfg.Provider, view, turn, emit)
-		if cfg.OnRequest != nil {
-			cfg.OnRequest(snap, u)
-		}
-		usage = usage.Add(u)
-		usageIncomplete = usageIncomplete || u == (llm.Usage{})
 		if ctx.Err() != nil {
 			return newMsgs(), ctx.Err()
 		}
@@ -540,6 +562,7 @@ func stream(ctx context.Context, p llm.Provider, req llm.Request, turn int, emit
 				usage = ev.Usage
 				return sb.String(), calls, thinking, usage, ev.StopReason, nil
 			case llm.EventError:
+				usage = ev.Usage
 				if ev.Err == nil {
 					return "", nil, nil, usage, "", errors.New("agent: model error")
 				}

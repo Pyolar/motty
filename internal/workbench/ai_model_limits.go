@@ -11,6 +11,7 @@ import (
 
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
+	"motty/internal/ai/llm"
 	"motty/internal/ai/modelcatalog"
 	"motty/internal/ai/store"
 )
@@ -33,7 +34,7 @@ func (s *State) refreshAICatalog(force bool) {
 	if !force && s.options.Post == nil {
 		return
 	}
-	if c.busy || c.offline || (!force && time.Since(c.last) < 24*time.Hour) {
+	if c.busy || (!force && time.Since(c.last) < 24*time.Hour) {
 		return
 	}
 	if c.cache == nil {
@@ -48,13 +49,20 @@ func (s *State) refreshAICatalog(force bool) {
 	}
 	c.busy = true
 	cache := c.cache
+	offline := c.offline
 	invalidate := s.options.Invalidate
 	go func() {
-		d, e := cache.Refresh(context.Background(), force)
+		var d modelcatalog.Catalog
+		var e error
+		if offline {
+			d, e = cache.Offline()
+		} else {
+			d, e = cache.Refresh(context.Background(), force)
+		}
 		s.aiPostWithInvalidator(func(st *State) {
 			c := &st.ai.catalog
 			c.busy = false
-			c.failed = e != nil
+			c.failed = e != nil && !offline
 			if e == nil {
 				c.last = time.Now()
 			}
@@ -89,10 +97,16 @@ func (s *State) modelLimits(p store.Provider, name string) (modelcatalog.Model, 
 	return s.effectiveLimits(p, name, v)
 }
 func (s *State) effectiveLimits(p store.Provider, name string, v modelcatalog.Overrides) (modelcatalog.Model, int, error) {
-	m := modelcatalog.Resolve(s.ai.catalog.data, modelcatalog.Provider(p.BaseURL, p.ID), name, v)
+	m := modelcatalog.Resolve(s.ai.catalog.data, s.ai.catalog.data.Provider(p.BaseURL, p.ID), name, v)
 	def := 0
-	if m.Limit.Output > 0 {
-		def = 4096
+	if v.Limit.Output > 0 {
+		def = v.Limit.Output
+	}
+	if p.Kind == store.KindAnthropic && m.Limit.Output > 0 {
+		def = llm.AnthropicDefaultOutput(s.aiEffectiveReasoningEffort())
+	}
+	if m.Limit.Context > 0 && v.MaxTokens == 0 && def >= m.Limit.Context {
+		def = m.Limit.Context / 4
 	}
 	n, e := resolveOutput(v.MaxTokens, m.Limit.Output, def)
 	if m.Limit.Context > 0 && (n >= m.Limit.Context || m.Limit.Input > m.Limit.Context || m.Limit.Output > m.Limit.Context) {
@@ -171,7 +185,7 @@ func (s *State) declareLimits() {
 	labels := strings.Split(s.messages.AISettings.ContextLabels, "|")
 	p, _ := s.aiProviderByID(cfg.reasoningProviderID)
 	v, _ := f.parse()
-	auto := modelcatalog.Resolve(c.data, modelcatalog.Provider(p.BaseURL, p.ID), cfg.reasoningModelName, modelcatalog.Overrides{Mapping: v.Mapping})
+	auto := modelcatalog.Resolve(c.data, c.data.Provider(p.BaseURL, p.ID), cfg.reasoningModelName, modelcatalog.Overrides{Mapping: v.Mapping})
 	hints := valuesOf(modelcatalog.Overrides{Model: auto})
 	hints[8] = "provider/model"
 	ui.Column().FillWidth().Gap(6).Children(func() {
@@ -199,6 +213,7 @@ func (s *State) declareLimits() {
 				ui.After(func() {
 					if s.ai.store != nil {
 						_ = s.ai.store.SetSetting("catalog_offline", strconv.FormatBool(c.offline))
+						c.last = time.Time{}
 					}
 					s.refreshAICatalog(false)
 				})

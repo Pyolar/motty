@@ -1989,7 +1989,8 @@ var traditionalAISettings = AISettingsMessages{
 	ModelProbeFailed:  "失敗",
 	ModelTagReasoning: "推理",
 
-	UsageCommand: "上下文與用量", UsageLabels: "預計輸入|總視窗|輸入預算|系統提示|工具定義|訊息|工具結果|摘要|會話輸入|會話輸出|快取讀取|快取寫入|累計 Token|預估費用|隱藏費用", UsagePartial: "部分統計",
+	CompactLabels: "壓縮上下文|等待工具完成|沒有可壓縮的早期對話|請選擇支援的模型|正在產生摘要…|壓縮失敗，已保留原上下文。|上下文已壓縮|裁剪工具結果|壓縮次數 · 已釋放|展開或收起摘要|關閉自動工具裁剪|關閉自動壓縮|輸入超出預算，請縮短訊息、減少附件或選擇更大視窗的模型。",
+	UsageCommand:  "上下文與用量", UsageLabels: "預計輸入|總視窗|輸入預算|系統提示|工具定義|訊息|工具結果|摘要|會話輸入|會話輸出|快取讀取|快取寫入|累計 Token|預估費用|隱藏費用", UsagePartial: "部分統計",
 	ContextTabs:   "思考|上下文|美元 / 百萬 Token",
 	ContextLabels: "上下文視窗|最大輸入|最大輸出|本次輸出上限|輸入|輸出|快取讀取|快取寫入|目錄映射|離線模式|重新整理失敗|留空使用自動值，↺ 清除手動設定。", ContextInvalid: "請檢查模型限制、映射和價格。",
 	ModelReasoningTitle:       "模型思考設定",

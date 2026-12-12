@@ -78,7 +78,7 @@ func (e *LimitError) Error() string {
 // Is makes errors.Is(err, ErrTooLarge) true.
 func (e *LimitError) Is(target error) bool { return target == ErrTooLarge }
 
-const schemaVersion = 12
+const schemaVersion = 13
 
 var migrations = [...]string{
 	// version 1
@@ -158,6 +158,7 @@ var migrations = [...]string{
 	ALTER TABLE models ADD COLUMN discovered INTEGER NOT NULL DEFAULT 0;`,
 	`CREATE TABLE model_overrides (provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE, model_name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(provider_id,model_name));`,
 	`CREATE TABLE usage_records(request_id TEXT PRIMARY KEY, conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, data TEXT NOT NULL); CREATE INDEX usage_conversation ON usage_records(conversation_id);`,
+	`CREATE TABLE context_checkpoints(conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, data TEXT NOT NULL, digest BLOB NOT NULL, updated INTEGER NOT NULL);`,
 }
 
 const sqliteMagic = "SQLite format 3\x00"

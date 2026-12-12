@@ -2,9 +2,11 @@ package modelcatalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 )
@@ -29,5 +31,36 @@ func TestCatalogRefresh(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatal(hits.Load())
+	}
+}
+
+func TestCatalogOfflineAndMapping(t *testing.T) {
+	c := New(t.TempDir())
+	raw := []byte(`{"zhipuai":{"api":"https://open.bigmodel.cn/api/paas/v4","models":{"glm":{"limit":{"context":128000,"input":96000,"output":32000},"cost":{"input":1,"output":2,"tiers":[{"tier":{"type":"context","size":32000},"input":3,"output":4}]}}}}}`)
+	if e := os.WriteFile(c.path, raw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	d, e := c.Offline()
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := d.Provider("https://open.bigmodel.cn/api/paas/v4/", "custom")
+	if id != "zhipuai" || d.Provider("https://open.bigmodel.cn/api/coding/paas/v4", "custom") != "" {
+		t.Fatal(id)
+	}
+	free := json.Number("0")
+	v := Overrides{}
+	v.Limit.Context = 8192
+	v.Cost.Input = &free
+	m := Resolve(d, id, "glm", v)
+	if m.Limit.Input != 8192 || m.Limit.Output != 8192 {
+		t.Fatal(m)
+	}
+	p := m.Cost.At(33000)
+	if *p.Input != "0" || *p.Output != "4" {
+		t.Fatal(p)
+	}
+	if *d[id].Models["glm"].Cost.At(33000).Input != "3" {
+		t.Fatal("catalog mutated")
 	}
 }

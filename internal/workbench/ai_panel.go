@@ -822,7 +822,7 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 			}
 		}
 	case id == hitAISend:
-		if ai.run != nil {
+		if ai.run != nil || ai.meter.job != nil {
 			state.aiStop()
 		} else {
 			state.aiPanelSend()
@@ -1480,7 +1480,7 @@ func (state *State) aiPanelKeyGesture(event gfx.KeyEvent) (gfx.EventResult, bool
 			return gfx.EventResult{}, false
 		}
 	}
-	if event.Target == hitAIInput && state.commandKey(event.Key) {
+	if event.Target == hitAIInput && event.Key != gfx.KeyEnter && !event.Repeat && state.commandKey(event.Key) {
 		return handled, true
 	}
 	if state.aiMentionKey(event) {

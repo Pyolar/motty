@@ -398,6 +398,36 @@ drive's, protects concurrent updates; when it is absent from the redirect,
 WebDAV properties are checked before and after downloading. If the server cannot
 provide that version, select **native proxy** in its WebDAV policy instead.
 
+### AI context and session costs
+
+Open a model's reasoning settings and choose **Context** or **USD / 1M**.
+The built-in assistant downloads the public [models.dev catalog](https://models.dev/api.json)
+in the background and caches it for 24 hours. The catalog request contains no
+provider credentials or chat messages. Select **Offline** to disable refresh.
+For an unrecognized endpoint, enter a catalog mapping such as
+`openai/gpt-5`, or fill in limits and prices directly. Blank fields use
+available defaults. A price of zero means free. Use **↺** to clear an override.
+The request output limit is distinct from the model's maximum output.
+
+- Hover over the composer ring for estimated context occupancy and cost.
+  Click it or enter `/usage` to inspect input budgets, token categories, cache
+  usage and estimated USD by provider and model. A dash means unavailable.
+  Estimates use reported token counts and the rates at request time, including
+  summary calls. Check your provider's invoice for actual charges.
+- Enter `/compact` to summarize earlier rounds with the selected model.
+  Summaries may omit details. Review them in `/usage`. Local history stays
+  intact. When history is enabled the summary and usage survive reopening.
+- By default the assistant clips large tool results and shortens older ones at
+  70% of the available input budget. At 85% it can summarize older rounds,
+  preserving the latest two complete rounds. Disable either behavior in
+  `/usage`. The budget reserves output and a safety margin, so compaction
+  can occur before the ring reaches 100%. If a single request still cannot
+  fit, reduce attachments or change the model. With no known window the
+  original byte limit remains in effect.
+
+These controls apply to built-in model requests. External CLI tools manage
+their own context, and may not report token counts or prices.
+
 ## Build from source
 
 Requirements:

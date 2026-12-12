@@ -12,12 +12,16 @@ import (
 )
 
 type aiMeter struct {
-	snap      contextmgr.Snapshot
-	records   []usage.Record
-	persisted int
-	selected  int
-	dismissed string
-	open      bool
+	navigated        bool
+	cp               contextmgr.Checkpoint
+	job              *compactJob
+	queued, expanded bool
+	snap             contextmgr.Snapshot
+	records          []usage.Record
+	persisted        int
+	selected         int
+	dismissed        string
+	open             bool
 }
 
 func usagePercent(n, window int) int {
@@ -34,11 +38,13 @@ func (s *State) updateAIMeter() {
 	}
 	m, n, _ := s.modelLimits(p, a.modelName)
 	old := a.meter.snap
-	snap, _ := contextmgr.Measure(llm.Request{Model: a.modelName, Messages: a.history, MaxTokens: n}, m.Limit)
+	snap, _ := contextmgr.Measure(llm.Request{Model: a.modelName, Messages: a.meter.cp.Apply(a.history), MaxTokens: n}, m.Limit)
 	if old.Model == snap.Model {
 		snap.System = old.System
 		snap.Tools = old.Tools
 	}
+	snap.Summary = min(snap.Messages, contextmgr.Tokens(a.meter.cp.Summary))
+	snap.Messages -= snap.Summary
 	snap.Used = snap.Total()
 	a.meter.snap = snap
 }
@@ -59,6 +65,7 @@ func (s *State) flushUsage() {
 func (s *State) restoreUsage() {
 	a := &s.ai
 	a.meter = aiMeter{}
+	a.meter.cp, _ = a.store.Checkpoint(a.conv)
 	rr, e := a.store.Usage(a.conv)
 	if e != nil {
 		a.notice = e.Error()
@@ -93,7 +100,17 @@ func (s *State) costText(records []usage.Record) string {
 func (s *State) meterSnapshot() contextmgr.Snapshot {
 	a := &s.ai
 	v := a.meter.snap
-	if a.input.RuneCount() > 0 && !strings.HasPrefix(a.input.String(), "/") {
+	for _, att := range a.attachments {
+		switch {
+		case att.upload:
+			v.Messages += 64
+		case len(att.file.Image.Data) > 0:
+			v.Messages += 2048
+		default:
+			v.Messages += contextmgr.Tokens(att.file.Text) + 12
+		}
+	}
+	if a.input.RuneCount() > 0 && len(a.commands()) == 0 {
 		v.Messages += 4 + contextmgr.Tokens(a.input.String())
 	}
 	v.Used = v.Total()
@@ -183,6 +200,29 @@ func (s *State) declareUsagePanel() {
 					row(k, s.costText(byModel[k]))
 				}
 			}
+			if cp := a.meter.cp; cp.Count > 0 {
+				row(s.compactText(8), fmt.Sprintf("%d · %s tokens", cp.Times, groupDigits(cp.Released)))
+				if ui.Button(s.compactText(9)).Secondary().Clicked() {
+					a.meter.expanded = !a.meter.expanded
+				}
+				if a.meter.expanded {
+					ui.Paragraph(cp.Summary, 8)
+				}
+			}
+			if ui.Checkbox(&a.noPrune, s.compactText(10)).Changed() {
+				ui.After(func() {
+					if a.store != nil {
+						_ = a.store.SetSetting("ai.no_prune", fmt.Sprint(a.noPrune))
+					}
+				})
+			}
+			if ui.Checkbox(&a.noCompact, s.compactText(11)).Changed() {
+				ui.After(func() {
+					if a.store != nil {
+						_ = a.store.SetSetting("ai.no_compact", fmt.Sprint(a.noCompact))
+					}
+				})
+			}
 			if ui.Checkbox(&a.hideCost, labels[14]).Changed() {
 				ui.After(func() {
 					if a.store != nil {
@@ -193,6 +233,10 @@ func (s *State) declareUsagePanel() {
 		})
 	})
 	dlg.Footer(func() {
+		if ui.Button(s.compactText(0)).Secondary().Clicked() {
+			a.meter.open = false
+			ui.After(s.requestAICompact)
+		}
 		if ui.Button("OK").Clicked() {
 			a.meter.open = false
 		}

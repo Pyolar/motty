@@ -16,6 +16,7 @@ import (
 
 type Limits struct{ Context, Input, Output int }
 type Prices struct {
+	Tiers         []PriceTier `json:"tiers,omitempty"`
 	Input, Output *json.Number
 	Read          *json.Number `json:"cache_read"`
 	Write         *json.Number `json:"cache_write"`
@@ -25,7 +26,10 @@ type Model struct {
 	Limit Limits
 	Cost  Prices
 }
-type Catalog map[string]struct{ Models map[string]Model }
+type Catalog map[string]struct {
+	API    string
+	Models map[string]Model
+}
 type Cache struct {
 	mu        sync.Mutex
 	path, url string
@@ -113,4 +117,29 @@ func (c *Cache) Refresh(ctx context.Context, force bool) (Catalog, error) {
 		return d, closeErr
 	}
 	return d, os.Rename(f.Name(), c.path)
+}
+
+// Offline reads the last valid cache, including expired data, without HTTP.
+func (c *Cache) Offline() (Catalog, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.data != nil {
+		return c.data, nil
+	}
+	st, e := os.Stat(c.path)
+	if e != nil {
+		return nil, e
+	}
+	if st.Size() > 32<<20 {
+		return nil, errors.New("catalog too large")
+	}
+	b, e := os.ReadFile(c.path)
+	if e != nil {
+		return nil, e
+	}
+	c.data, e = decode(b)
+	if e == nil {
+		c.updated = st.ModTime()
+	}
+	return c.data, e
 }

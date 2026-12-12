@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"motty/internal/ai/llm"
 	"motty/internal/ai/modelcatalog"
 	"strings"
@@ -9,12 +10,14 @@ import (
 
 func TestRequestBudget(t *testing.T) {
 	r := llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: strings.Repeat("x", 10000)}, {Role: llm.RoleUser, Text: "new"}}}
-	view, s, e := prepareRequest(r, modelcatalog.Limits{Context: 1024})
-	if e != nil || len(view.Messages) != 1 || len(r.Messages) != 2 || s.Used >= s.Budget {
-		t.Fatal(s, e)
+	var v requestView
+	cfg := Config{Limits: modelcatalog.Limits{Context: 1024}}
+	if _, _, e := v.prepare(context.Background(), cfg, r, 1, false); e == nil {
+		t.Fatal("must not silently drop rounds")
 	}
-	r.Messages = r.Messages[:1]
-	if _, _, e = prepareRequest(r, modelcatalog.Limits{Context: 1024}); e == nil {
-		t.Fatal("oversize")
+	r.Messages = r.Messages[1:]
+	view, s, e := v.prepare(context.Background(), cfg, r, 0, false)
+	if e != nil || len(view.Messages) != 1 || s.Used >= s.Budget {
+		t.Fatal(s, e)
 	}
 }
