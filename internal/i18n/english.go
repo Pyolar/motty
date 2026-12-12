@@ -1989,6 +1989,7 @@ var englishAISettings = AISettingsMessages{
 	ModelProbeFailed:  "Failed",
 	ModelTagReasoning: "reasoning",
 
+	UsageCommand: "Context & usage", UsageLabels: "Estimated input|Window|Input budget|System|Tool definitions|Messages|Tool output|Summary|Session input|Session output|Cache reads|Cache writes|Total tokens|Estimated cost|Hide cost", UsagePartial: "partial",
 	ContextTabs:   "Reasoning|Context|USD / 1M",
 	ContextLabels: "Context window|Max input|Max output|Request output|Input|Output|Cache read|Cache write|Catalog mapping|Offline|Refresh failed|Blank uses automatic values. ↺ clears an override.", ContextInvalid: "Check model limits, mapping and prices.",
 	ModelReasoningTitle:       "Model Reasoning Configuration",

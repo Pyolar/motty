@@ -16,12 +16,14 @@ import (
 	"motty/internal/ai/agent"
 	"motty/internal/ai/attach"
 	"motty/internal/ai/cli"
+	"motty/internal/ai/contextmgr"
 	"motty/internal/ai/gate"
 	"motty/internal/ai/llm"
 	"motty/internal/ai/reasoning"
 	"motty/internal/ai/risk"
 	"motty/internal/ai/store"
 	"motty/internal/ai/tools"
+	"motty/internal/ai/usage"
 )
 
 // aiItemKind is what one row of the assistant's conversation is.
@@ -145,6 +147,8 @@ func defaultAISettings() aiSettings {
 // aiState is everything the assistant keeps in a window. It costs nothing until
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
+	meter                 aiMeter
+	hideCost              bool
 	catalog               aiCatalog
 	noteMentions          []aiNoteReference
 	requestNoteReferences []aiNoteReference
@@ -324,6 +328,8 @@ func (state *State) aiStore() (*store.Store, error) {
 	ai.store = opened
 	offline, _, _ := opened.Setting("catalog_offline")
 	ai.catalog.offline = offline == "true"
+	hidden, _, _ := opened.Setting("ai.hide_cost")
+	ai.hideCost = hidden == "true"
 	state.adoptRecordedProviders(opened)
 	state.reloadAI()
 	return opened, nil
@@ -446,6 +452,7 @@ func (state *State) reloadAISettings() {
 		state.aiClampModelPage()
 	}
 	state.aiSyncModel()
+	state.updateAIMeter()
 }
 
 // aiVaultUsable reports whether the vault can be read and written right now: it
@@ -933,7 +940,7 @@ func (state *State) aiSendIn(fresh bool) bool {
 		ai.notice = err.Error()
 		return false
 	}
-	_, maxOutput, limitErr := state.modelLimits(provider, model)
+	info, maxOutput, limitErr := state.modelLimits(provider, model)
 	if limitErr != nil {
 		ai.notice = state.messages.AISettings.ContextInvalid
 		return false
@@ -1082,6 +1089,23 @@ func (state *State) aiSendIn(fresh bool) bool {
 		target: target, extras: extras, references: references, targetKey: targetKey, attachments: refs,
 		backend: backend, steerable: ai.mode == agent.ModeAgent && agent.Steerable(config.Provider),
 		scope: config.Gate.Scope,
+	}
+	config.Limits = info.Limit
+	kind := "chat"
+	if ai.mode == agent.ModeAgent {
+		kind = "agent"
+	}
+	config.OnRequest = func(snap contextmgr.Snapshot, u llm.Usage) {
+		record := usage.New(provider.ID, model, kind, u, info.Cost)
+		state.aiPost(func(s *State) {
+			a := &s.ai
+			if a.run != run {
+				return
+			}
+			a.meter.snap = snap
+			a.meter.records = append(a.meter.records, record)
+			s.flushUsage()
+		})
 	}
 	config.Steer = run.steers.take
 	ai.run = run
@@ -1375,6 +1399,8 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	}
 	ai.history = append(ai.history, messages...)
 	state.aiPersist(messages, run.target, run.extras, run.targetKey, run.attachments)
+	state.flushUsage()
+	state.updateAIMeter()
 	state.aiFinishPending(pending, err == nil && !pendingApproval)
 	if ai.newAfterRun {
 		ai.newAfterRun = false
@@ -1516,6 +1542,8 @@ func (state *State) aiResetConversation() {
 	ai := &state.ai
 	ai.replaceItems(nil)
 	ai.history, ai.conv, ai.session, ai.notice = nil, 0, "", ""
+	ai.meter = aiMeter{}
+	state.updateAIMeter()
 	ai.requestNoteReferences = nil
 	ai.approvals = nil
 	ai.autoUpTo = nil // a new conversation starts from the setting
@@ -1586,6 +1614,7 @@ func (state *State) aiOpenConversation(id int64) {
 			}
 		}
 	}
+	state.restoreUsage()
 }
 
 // stripContext removes what was appended to a question: the files attached to it

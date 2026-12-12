@@ -34,6 +34,9 @@ var (
 	hitAIHistory                  = tree.ID(aiPanelHits, "ai-history")
 	hitAIMode                     = tree.ID(aiPanelHits, "ai-mode")
 	hitAISetup                    = tree.ID(aiPanelHits, "ai-setup")
+	hitAIUsage                    = tree.ID(aiPanelHits, "ai-usage")
+	hitAIUsageClose               = tree.ID(aiPanelHits, "ai-usage-close")
+	hitAICommands                 = tree.Sub(aiPanelHits, tree.Name("ai-commands"))
 	hitAISend                     = tree.ID(aiPanelHits, "ai-send")
 	hitAIInput                    = tree.ID(aiPanelHits, "ai-input")
 	hitAIConfirm                  = tree.ID(aiPanelHits, "ai-confirm")
@@ -807,6 +810,17 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 		panel.modelMenu = false
 		panel.autoMenu = false
 		panel.reasoningMenu = !panel.reasoningMenu
+	case id == hitAIUsage:
+		ai.meter.open = true
+	case id == hitAIUsageClose:
+		ai.meter.open = false
+	case id.Scope() == hitAICommands:
+		for i, name := range ai.commands() {
+			if id == hitAICommands.At(i) {
+				state.runCommand(name)
+				break
+			}
+		}
 	case id == hitAISend:
 		if ai.run != nil {
 			state.aiStop()
@@ -946,6 +960,9 @@ func (state *State) aiCopyAnswer() {
 // Only the user's own send does this: a queued interjection or a retry the
 // assistant sends always continues its conversation.
 func (state *State) aiPanelSend() {
+	if state.commandKey(gfx.KeyEnter) {
+		return
+	}
 	ai := &state.ai
 	if !ai.panel.history {
 		state.aiSend()
@@ -1462,6 +1479,9 @@ func (state *State) aiPanelKeyGesture(event gfx.KeyEvent) (gfx.EventResult, bool
 		if _, composing := ai.input.Composition(); composing {
 			return gfx.EventResult{}, false
 		}
+	}
+	if event.Target == hitAIInput && state.commandKey(event.Key) {
+		return handled, true
 	}
 	if state.aiMentionKey(event) {
 		return gfx.EventResult{Handled: true, Repaint: true, Focus: hitAIInput}, true

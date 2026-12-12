@@ -12,8 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"motty/internal/ai/contextmgr"
 	"motty/internal/ai/gate"
 	"motty/internal/ai/llm"
+	"motty/internal/ai/modelcatalog"
 	"motty/internal/ai/tools"
 )
 
@@ -58,6 +60,9 @@ type Event struct {
 
 // Config configures one Run.
 type Config struct {
+	Limits    modelcatalog.Limits
+	OnRequest func(contextmgr.Snapshot, llm.Usage)
+
 	Provider llm.Provider
 	Model    string
 	System   string
@@ -267,7 +272,9 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 		}
 	}
 
-	history = trimHistory(history, cfg.MaxHistoryBytes)
+	if cfg.Limits.Context == 0 {
+		history = trimHistory(history, cfg.MaxHistoryBytes)
+	}
 	msgs := make([]llm.Message, 0, len(history)+8)
 	msgs = append(msgs, history...)
 	base := len(history)
@@ -319,7 +326,15 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 		default:
 			req.Tools = specs
 		}
-		text, calls, thinking, u, stop, err := stream(ctx, cfg.Provider, req, turn, emit)
+		view, snap, prepErr := prepareRequest(req, cfg.Limits)
+		if prepErr != nil {
+			emit(Event{Kind: EventError, Text: prepErr.Error(), Step: turn, Usage: usage})
+			return newMsgs(), prepErr
+		}
+		text, calls, thinking, u, stop, err := stream(ctx, cfg.Provider, view, turn, emit)
+		if cfg.OnRequest != nil {
+			cfg.OnRequest(snap, u)
+		}
 		usage = usage.Add(u)
 		usageIncomplete = usageIncomplete || u == (llm.Usage{})
 		if ctx.Err() != nil {

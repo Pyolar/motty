@@ -60,6 +60,7 @@ func (s *State) refreshAICatalog(force bool) {
 			}
 			if d != nil {
 				c.data = d
+				st.updateAIMeter()
 			}
 		}, invalidate)
 	}()

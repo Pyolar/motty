@@ -147,6 +147,7 @@ func (state *State) aiComposerRowMinWidth(canvas *gfx.Canvas) float32 {
 		mode = m.ModeAgent
 	}
 	width := float32(24+3*5+20) + 2*aiSendSize + canvas.TextWidthWeight(mode, metrics.FontSizeS, gfx.WeightMedium)
+	width += 29
 	width += 56 + 5 // model chip
 	if hasReasoning {
 		width += 50 + 5
@@ -178,8 +179,15 @@ func aiByteOffset(value string, n int) int {
 // buttons and Send are ordinary page elements painted over it.
 func (state *State) declareAIBottom(body *aiBody, boxHeight float32) {
 	ai, panel, pal := &state.ai, &state.ai.panel, state.pal
+	state.declareUsagePanel()
+	if ai.meter.dismissed != ai.input.String() {
+		ai.meter.dismissed = ""
+	}
 	bottom := ui.Column()
 	extrasHeight := float32(0)
+	if n := len(ai.commands()); n > 0 {
+		extrasHeight += float32(n*32 + 16)
+	}
 	if text := state.aiNoticeText(); text != "" {
 		lines := ui.Canvas().WrapLines(nil, text, aiSizes.small, gfx.WeightRegular, max(panel.rect.Width-2*aiPad-20, 1), 6)
 		extrasHeight += 12 + float32(len(lines))*aiSizes.smallLine + 8
@@ -229,6 +237,7 @@ func (state *State) declareAIBottom(body *aiBody, boxHeight float32) {
 				state.declareAIApproval(body)
 			}
 			extras := func() {
+				state.declareCommands()
 				if text := state.aiNoticeText(); text != "" {
 					ui.Column().PadSides(6, 10, 6, 10).Background(withAlpha(pal.danger, 0.12)).Radius(radius.control).Children(func() {
 						ui.Paragraph(text, 6).FontSize(aiSizes.small).Weight(gfx.WeightRegular).Color(pal.danger).LineHeight(aiSizes.smallLine)
@@ -301,6 +310,9 @@ func (state *State) declareAIComposerRow(body *aiBody) {
 			}
 		}
 		ui.Spacer()
+		if hasModel {
+			state.declareUsageRing()
+		}
 		state.declareAIAttachButton()
 		if ai.mode == agent.ModeAgent {
 			state.declareAIUploadButton()
@@ -958,4 +970,5 @@ func (state *State) aiChooseModel(providerIndex, n int) {
 	}
 	state.ai.modelProvider, state.ai.modelName = provider.id, model
 	state.ai.modelPinned = true
+	state.updateAIMeter()
 }

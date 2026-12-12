@@ -1989,6 +1989,7 @@ var chineseAISettings = AISettingsMessages{
 	ModelProbeFailed:  "失败",
 	ModelTagReasoning: "推理",
 
+	UsageCommand: "上下文与用量", UsageLabels: "预计输入|总窗口|输入预算|系统提示|工具定义|消息|工具结果|摘要|会话输入|会话输出|缓存读取|缓存写入|累计 Token|预估费用|隐藏费用", UsagePartial: "部分统计",
 	ContextTabs:   "思考|上下文|美元 / 百万 Token",
 	ContextLabels: "上下文窗口|最大输入|最大输出|本次输出上限|输入|输出|缓存读取|缓存写入|目录映射|离线模式|刷新失败|留空使用自动值，↺ 清除手动设置。", ContextInvalid: "请检查模型限制、映射和价格。",
 	ModelReasoningTitle:       "模型思考配置",
