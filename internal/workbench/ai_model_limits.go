@@ -154,16 +154,26 @@ func (f *aiLimitsForm) parse() (v modelcatalog.Overrides, ok bool) {
 	return v, true
 }
 
+// Keep inherited values separate from the editors so that saving a form
+// never pins today's catalog values as overrides.
+func (f *aiLimitsForm) catalogHints(c modelcatalog.Catalog, p store.Provider, name string) [8]string {
+	provider := c.Provider(p.BaseURL, p.ID)
+	mapping := strings.TrimSpace(f.values[7].String())
+	auto := modelcatalog.Resolve(c, provider, name, modelcatalog.Overrides{Mapping: mapping})
+	hints := valuesOf(modelcatalog.Overrides{Model: auto})
+	if _, ok := c[provider].Models[name]; ok {
+		hints[7] = provider + "/" + name
+	}
+	return hints
+}
+
 func (s *State) declareLimits() {
 	cfg := &s.ai.cfg
 	f := &cfg.limits
 	c := &s.ai.catalog
 	labels := strings.Split(s.messages.AISettings.ContextLabels, "|")
 	p, _ := s.aiProviderByID(cfg.reasoningProviderID)
-	v, _ := f.parse()
-	auto := modelcatalog.Resolve(c.data, c.data.Provider(p.BaseURL, p.ID), cfg.reasoningModelName, modelcatalog.Overrides{Mapping: v.Mapping})
-	hints := valuesOf(modelcatalog.Overrides{Model: auto})
-	hints[7] = "provider/model"
+	hints := f.catalogHints(c.data, p, cfg.reasoningModelName)
 	ui.Column().FillWidth().Gap(10).Children(func() {
 		indices := []int{7, 0, 1, 2}
 		if f.tab == 2 {
@@ -176,14 +186,26 @@ func (s *State) declareLimits() {
 				field.Bind(&f.values[i])
 				hint := hints[i]
 				if hint == "" {
-					hint = s.messages.AISettings.ContextAuto
+					hint = s.messages.AISettings.ContextMissing
+					if i == 7 {
+						hint = "provider/model"
+					} else if c.busy {
+						hint = "…"
+					}
 				}
 				ui.TextField(field, labels[i], hint, ui.WithID(hitAIModelLimit.At(i))).FillWidth().Height(30)
-				if f.values[i].RuneCount() == 0 {
-					ui.Slot().Size(30, 30).Shrink(0)
-				} else if ui.Button(s.messages.AISettings.ContextReset+" · "+labels[i]).Icon(lucideIcons[iconRefresh]).IconOnly().Ghost().Size(30, 30).Shrink(0).Tooltip(s.messages.AISettings.ContextReset).Clicked() {
-					f.values[i] = text.Editor{}
-				}
+				ui.Row().Width(82).Shrink(0).Items(ui.Center).Children(func() {
+					if f.values[i].RuneCount() == 0 {
+						if hints[i] != "" {
+							ui.Text("models.dev").FontSize(aiSizes.small).Color(s.pal.muted)
+						}
+						return
+					}
+					ui.Text(s.compactText(15)).FontSize(aiSizes.small).Color(s.pal.muted).Grow(1)
+					if ui.Button(s.messages.AISettings.ContextReset+" · "+labels[i]).Icon(lucideIcons[iconRefresh]).IconOnly().Ghost().Size(28, 28).Shrink(0).Tooltip(s.messages.AISettings.ContextReset).Clicked() {
+						f.values[i] = text.Editor{}
+					}
+				})
 			})
 		}
 		ui.Column().FillWidth().Height(1).Background(s.pal.line)

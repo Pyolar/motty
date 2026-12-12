@@ -47,3 +47,24 @@ func TestModelLimitsForm(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestModelLimitsCatalogHints(t *testing.T) {
+	var c modelcatalog.Catalog
+	if e := json.Unmarshal([]byte(`{"openai":{"models":{"gpt-5":{"limit":{"context":400000,"input":272000,"output":128000},"cost":{"input":1.25,"output":10,"cache_read":0}}}}}`), &c); e != nil {
+		t.Fatal(e)
+	}
+	var f aiLimitsForm
+	got := f.catalogHints(c, store.Provider{BaseURL: "https://api.openai.com/v1"}, "gpt-5")
+	if got != [8]string{"400000", "272000", "128000", "1.25", "10", "0", "", "openai/gpt-5"} {
+		t.Fatal(got)
+	}
+	f.values[7].Insert("openai/gpt-5")
+	f.values[2].Insert("2048")
+	if hints := f.catalogHints(c, store.Provider{ID: "custom"}, "alias"); hints[0] != "400000" || hints[2] != "128000" {
+		t.Fatal(hints)
+	}
+	v, ok := f.parse()
+	if !ok || v.Limit.Output != 2048 || v.Limit.Context != 0 || v.Cost.Input != nil {
+		t.Fatal(v)
+	}
+}
