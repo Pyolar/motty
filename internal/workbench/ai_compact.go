@@ -102,16 +102,16 @@ func (s *State) requestAICompact() {
 			case err != nil:
 				a.notice = st.compactText(5)
 			default:
-				st.showCheckpoint(cp)
+				st.showCheckpoint(cp, st.compactText(6))
 			}
 		})
 	}()
 }
-func (s *State) showCheckpoint(cp contextmgr.Checkpoint) {
+func (s *State) showCheckpoint(cp contextmgr.Checkpoint, label string) {
 	a := &s.ai
 	a.meter.cp = cp
 	s.updateAIMeter()
-	a.appendItem(aiItem{kind: aiCompacted, text: s.compactText(6), compactHint: fmt.Sprintf("%s → %s tokens", groupDigits(cp.Before), groupDigits(cp.After))})
+	a.appendItem(aiItem{kind: aiCompacted, text: label, compactHint: fmt.Sprintf("%s → %s tokens", groupDigits(cp.Before), groupDigits(cp.After))})
 	s.aiMessagesToEnd()
 }
 
@@ -156,7 +156,7 @@ func (s *State) configureCompaction(cfg *agent.Config, run *aiRun, p store.Provi
 		}
 		s.aiPost(func(st *State) {
 			if st.ai.run == run && st.ai.conv == id {
-				st.showCheckpoint(cp)
+				st.showCheckpoint(cp, st.messages.AISettings.AutoCompacted)
 			}
 		})
 		return nil

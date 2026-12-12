@@ -44,6 +44,15 @@ func TestAIContextFlow(t *testing.T) {
 	if a.meter.cp.Count != 2 || len(a.history) != 8 {
 		t.Fatalf("checkpoint %+v history %d notice %s", a.meter.cp, len(a.history), a.notice)
 	}
+	foundAuto := false
+	for _, item := range a.items {
+		if item.kind == aiCompacted && item.text == s.messages.AISettings.AutoCompacted && item.text != s.compactText(6) {
+			foundAuto = true
+		}
+	}
+	if !foundAuto {
+		t.Fatal("missing automatic compaction label")
+	}
 	s.runCommand("/compact")
 	pumpUntil(t, s, "manual compact", func() bool { return a.meter.job == nil })
 	if last := a.items[len(a.items)-1]; last.kind != aiCompacted || last.text != s.compactText(6) {

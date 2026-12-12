@@ -204,6 +204,7 @@ type AISettingsMessages struct {
 	ModelTagReasoning string
 
 	// Model Reasoning configuration dialog
+	AutoCompacted                                   string
 	CompactLabels                                   string
 	UsageTabs, UsageDone, ContextReset, ContextAuto string
 	UsageCommand, UsageLabels, UsagePartial         string
