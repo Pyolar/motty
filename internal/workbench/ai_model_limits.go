@@ -16,10 +16,10 @@ import (
 )
 
 type aiCatalog struct {
-	cache                 *modelcatalog.Cache
-	data                  modelcatalog.Catalog
-	busy, offline, failed bool
-	last                  time.Time
+	cache *modelcatalog.Cache
+	data  modelcatalog.Catalog
+	busy  bool
+	last  time.Time
 }
 type aiLimitsForm struct {
 	tab     int
@@ -29,12 +29,12 @@ type aiLimitsForm struct {
 	invalid bool
 }
 
-func (s *State) refreshAICatalog(force bool) {
+func (s *State) refreshAICatalog() {
 	c := &s.ai.catalog
-	if !force && s.options.Post == nil {
+	if s.options.Post == nil {
 		return
 	}
-	if c.busy || (!force && time.Since(c.last) < 24*time.Hour) {
+	if c.busy || time.Since(c.last) < time.Minute {
 		return
 	}
 	if c.cache == nil {
@@ -49,23 +49,14 @@ func (s *State) refreshAICatalog(force bool) {
 	}
 	c.busy = true
 	cache := c.cache
-	offline := c.offline
+	c.last = time.Now()
 	invalidate := s.options.Invalidate
 	go func() {
-		var d modelcatalog.Catalog
-		var e error
-		if offline {
-			d, e = cache.Offline()
-		} else {
-			d, e = cache.Refresh(context.Background(), force)
-		}
+		// Refresh returns the last usable catalog even when the download fails.
+		d, _ := cache.Refresh(context.Background())
 		s.aiPostWithInvalidator(func(st *State) {
 			c := &st.ai.catalog
 			c.busy = false
-			c.failed = e != nil && !offline
-			if e == nil {
-				c.last = time.Now()
-			}
 			if d != nil {
 				c.data = d
 				st.updateAIMeter()
@@ -192,25 +183,5 @@ func (s *State) declareLimits() {
 				})
 			})
 		}
-		ui.Column().FillWidth().Height(1).Background(s.pal.line)
-		ui.Row().FillWidth().Gap(8).Items(ui.Center).Children(func() {
-			if ui.Switch(&c.offline, labels[7]).Small().Changed() {
-				ui.After(func() {
-					if s.ai.store != nil {
-						_ = s.ai.store.SetSetting("catalog_offline", strconv.FormatBool(c.offline))
-						c.last = time.Time{}
-					}
-					s.refreshAICatalog(false)
-				})
-			}
-			if !c.offline && ui.Button(labels[9]).Icon(lucideIcons[iconRefresh]).IconOnly().Tooltip(labels[9]).Small().Ghost().Disabled(c.busy).Clicked() {
-				ui.After(func() { s.refreshAICatalog(true) })
-			}
-			if c.busy {
-				ui.Spinner().Size(14, 14)
-			} else if c.failed {
-				ui.Text(labels[8]).Color(s.pal.warning)
-			}
-		})
 	})
 }

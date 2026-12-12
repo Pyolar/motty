@@ -312,7 +312,7 @@ func (state *State) aiSettingsOpened() {
 		state.ai.cfg.agentDataDir = filepath.Dir(state.options.KnownHostsPath)
 		state.ai.cfg.agentPreviewConfig = ""
 	}
-	state.refreshAICatalog(false)
+	state.refreshAICatalog()
 	state.aiAutoFetchCLIModels()
 }
 

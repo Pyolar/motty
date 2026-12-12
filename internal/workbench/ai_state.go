@@ -336,8 +336,6 @@ func (state *State) aiStore() (*store.Store, error) {
 		return nil, err
 	}
 	ai.store = opened
-	offline, _, _ := opened.Setting("catalog_offline")
-	ai.catalog.offline = offline == "true"
 	hidden, _, _ := opened.Setting("ai.hide_cost")
 	ai.hideCost = hidden == "true"
 	noPrune, _, _ := opened.Setting("ai.no_prune")

@@ -9,6 +9,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestCatalogRefresh(t *testing.T) {
@@ -23,8 +24,11 @@ func TestCatalogRefresh(t *testing.T) {
 	defer s.Close()
 	c := New(t.TempDir())
 	c.url = s.URL
-	for i, force := range []bool{false, false, true} {
-		d, e := c.Refresh(context.Background(), force)
+	for i := 0; i < 3; i++ {
+		if i == 2 {
+			c.updated = time.Now().Add(-25 * time.Hour)
+		}
+		d, e := c.Refresh(context.Background())
 		if (e != nil) != (i == 2) || d["openai"].Models["m"].Limit.Context != 128000 {
 			t.Fatal(d, e)
 		}
@@ -34,13 +38,14 @@ func TestCatalogRefresh(t *testing.T) {
 	}
 }
 
-func TestCatalogOfflineAndMapping(t *testing.T) {
+func TestCatalogDiskCacheAndMapping(t *testing.T) {
 	c := New(t.TempDir())
 	raw := []byte(`{"zhipuai":{"api":"https://open.bigmodel.cn/api/paas/v4","models":{"glm":{"limit":{"context":128000,"input":96000,"output":32000},"cost":{"input":1,"output":2,"tiers":[{"tier":{"type":"context","size":32000},"input":3,"output":4}]}}}}}`)
 	if e := os.WriteFile(c.path, raw, 0600); e != nil {
 		t.Fatal(e)
 	}
-	d, e := c.Offline()
+	c.url = "invalid" // A fresh cache should not require a network request.
+	d, e := c.Refresh(context.Background())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -62,5 +67,19 @@ func TestCatalogOfflineAndMapping(t *testing.T) {
 	}
 	if *d[id].Models["glm"].Cost.At(33000).Input != "3" {
 		t.Fatal("catalog mutated")
+	}
+}
+
+func TestCatalogUnavailableAllowsManualLimits(t *testing.T) {
+	c := New(t.TempDir())
+	c.url = "invalid"
+	d, err := c.Refresh(context.Background())
+	if err == nil || d != nil {
+		t.Fatal(d, err)
+	}
+	v := Overrides{}
+	v.Limit.Context = 8192
+	if got := Resolve(d, "custom", "alias", v); got.Limit.Context != 8192 {
+		t.Fatal(got)
 	}
 }

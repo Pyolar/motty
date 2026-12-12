@@ -60,7 +60,7 @@ func decode(b []byte) (Catalog, error) {
 	return c, nil
 }
 
-func (c *Cache) Refresh(ctx context.Context, force bool) (Catalog, error) {
+func (c *Cache) Refresh(ctx context.Context) (Catalog, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.data == nil {
@@ -71,7 +71,7 @@ func (c *Cache) Refresh(ctx context.Context, force bool) (Catalog, error) {
 			}
 		}
 	}
-	if !force && c.data != nil && time.Since(c.updated) < 24*time.Hour {
+	if c.data != nil && time.Since(c.updated) < 24*time.Hour {
 		return c.data, nil
 	}
 	req, e := http.NewRequestWithContext(ctx, "GET", c.url, nil)
@@ -118,29 +118,4 @@ func (c *Cache) Refresh(ctx context.Context, force bool) (Catalog, error) {
 		return d, closeErr
 	}
 	return d, os.Rename(f.Name(), c.path)
-}
-
-// Offline reads the last valid cache, including expired data, without HTTP.
-func (c *Cache) Offline() (Catalog, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.data != nil {
-		return c.data, nil
-	}
-	st, e := os.Stat(c.path)
-	if e != nil {
-		return nil, e
-	}
-	if st.Size() > 32<<20 {
-		return nil, errors.New("catalog too large")
-	}
-	b, e := os.ReadFile(c.path)
-	if e != nil {
-		return nil, e
-	}
-	c.data, e = decode(b)
-	if e == nil {
-		c.updated = st.ModTime()
-	}
-	return c.data, e
 }

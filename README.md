@@ -403,8 +403,8 @@ provide that version, select **native proxy** in its WebDAV policy instead.
 Open a model's reasoning settings and choose **Context** or **USD / 1M**.
 The built-in assistant downloads the public [models.dev catalog](https://models.dev/api.json)
 in the background and caches it for 24 hours. The catalog request contains no
-provider credentials or chat messages. Select **Offline** to disable refresh.
-For an unrecognized endpoint, fill in limits and prices directly.
+provider credentials or chat messages. If a refresh fails, the last cached
+values remain available. You can fill in missing limits and prices directly.
 Blank fields use available defaults. A price of zero means free. Use **↺** to clear an override.
 Chat requests use the model’s maximum output when known.
 
