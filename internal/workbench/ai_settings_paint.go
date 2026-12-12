@@ -997,7 +997,7 @@ func (state *State) declareAIReasoning() {
 		bodyHeight += presetHeight + 10
 	}
 	const width float32 = 520
-	description := fmt.Sprintf("%s (%s)", m.ModelReasoningDesc, cfg.reasoningModelName)
+	description := cfg.reasoningModelName + " · " + m.ModelReasoningDesc
 	dialog := ui.Dialog(ui.DialogSpec{
 		Title: m.ModelReasoningTitle, Description: description, Width: width,
 		Layer: dialogLayer, Scope: dialogScope,
@@ -1015,7 +1015,7 @@ func (state *State) declareAIReasoning() {
 				state.declareLimits()
 			}
 			if cfg.limits.invalid {
-				ui.Text(m.ContextInvalid)
+				ui.Text(m.ContextInvalid).Color(state.pal.danger)
 			}
 		})
 	})

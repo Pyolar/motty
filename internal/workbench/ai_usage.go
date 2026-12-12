@@ -20,6 +20,7 @@ type aiMeter struct {
 	records          []usage.Record
 	persisted        int
 	selected         int
+	tab              int
 	dismissed        string
 	open             bool
 }
@@ -135,7 +136,7 @@ func usageRatio(used, window int) string {
 	case used < window && used*100 > 99*window:
 		return ">99%"
 	default:
-		return fmt.Sprintf("%d%%", usagePercent(max(used, 0), window))
+		return fmt.Sprintf("%d%%", min(100, (max(used, 0)*100+window/2)/window))
 	}
 }
 func (s *State) usageHint() string {
@@ -167,143 +168,205 @@ func (s *State) paintUsageRing(d *ui.DrawContext) {
 		d.Canvas.DrawPath(b.Path(16, 16), r, gfx.PathStyle{Stroke: col, StrokeWidth: 2, Cap: gfx.CapRound})
 	}
 	arc(360, s.pal.line)
-	col := s.pal.accent
+	col := s.usageColor(pct)
 	if s.ai.compacting() {
 		arc(100, col)
 		d.Canvas.RequestFrame()
 		return
 	}
-	switch {
-	case pct < 0:
+	if pct < 0 {
 		r.X += 5
 		r.Y += 1
 		d.Canvas.Label("?", r, gfx.TextStyle{Size: 10, Color: s.pal.muted})
 		return
-	case pct >= 95:
-		col = s.pal.danger
-	case pct >= 85:
-		col = gfx.RGB(235, 128, 30)
-	case pct >= 70:
-		col = gfx.RGB(210, 168, 20)
 	}
 	if v.Used > 0 && v.Window > 0 {
 		arc(min(360, 360*float32(v.Used)/float32(v.Window)), col)
 	}
 }
+
+func (s *State) usageColor(pct int) gfx.Color {
+	switch {
+	case pct >= 95:
+		return s.pal.danger
+	case pct >= 85:
+		return gfx.RGB(235, 128, 30)
+	case pct >= 70:
+		return s.pal.warning
+	default:
+		return s.pal.accent
+	}
+}
+
+func (m *aiMeter) show() {
+	m.tab = 0
+	m.expanded = false
+	m.open = true
+}
+
 func (s *State) declareUsagePanel() {
 	a := &s.ai
 	if !a.meter.open {
 		return
 	}
 	v := s.meterSnapshot()
-	labels := strings.Split(s.messages.AISettings.UsageLabels, "|")
-	dlg := ui.Dialog(ui.DialogSpec{Title: s.messages.AISettings.UsageCommand, Description: a.modelName, Width: 420, Layer: dialogLayer, Scope: dialogScope, CloseID: hitAIUsageClose})
+	m := s.messages.AISettings
+	labels := strings.Split(m.UsageLabels, "|")
+	tabs := strings.Split(m.UsageTabs, "|")
+	dlg := ui.Dialog(ui.DialogSpec{Title: m.UsageCommand, Description: a.modelName, Width: 452, Layer: dialogLayer, Scope: dialogScope, CloseID: hitAIUsageClose})
 	dlg.Body(func() {
-		ui.Column().FillWidth().Gap(5).Children(func() {
-			row := func(k, v string) {
-				ui.Row().FillWidth().Gap(8).Children(func() { ui.Text(k).Ellipsis().Grow(1); ui.Text(v).Color(s.pal.text) })
+		ui.Column().FillWidth().Gap(14).Children(func() {
+			ui.Choice(&a.meter.tab, []int{0, 1, 2}, func(i int) string { return tabs[i] }).FillWidth()
+			gap := float32(9)
+			if a.meter.tab == 1 {
+				gap = 5
 			}
-			nums := []int{v.Used, v.Window, v.Budget, v.System, v.Tools, v.Messages, v.Results, v.Summary}
-			for i, n := range nums {
-				value := groupDigits(n)
-				if n == 0 && (i == 1 || i == 2) {
-					value = "—"
+			ui.Column().FillWidth().MinHeight(272).Gap(gap).Children(func() {
+				if a.meter.tab == 2 {
+					s.declareMeterPreferences(labels[14])
+					return
 				}
-				row(labels[i], value)
-			}
-			if v.Measured > 0 {
-				row(labels[15], groupDigits(v.Measured))
-				row(labels[16], groupDigits(v.Used-v.Measured))
-			}
-			var u llm.Usage
-			byModel := map[string][]usage.Record{}
-			for _, r := range a.meter.records {
-				u = u.Add(r.Tokens)
-				k := r.Provider + " / " + r.Model
-				byModel[k] = append(byModel[k], r)
-			}
-			for i, n := range []int{u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.InputTokens + u.OutputTokens} {
-				row(labels[i+8], groupDigits(n))
-			}
-			if !a.hideCost {
-				row(labels[13], s.costText(a.meter.records))
-				var keys []string
-				for k := range byModel {
-					keys = append(keys, k)
+				var u llm.Usage
+				for _, r := range a.meter.records {
+					u = u.Add(r.Tokens)
 				}
-				sort.Strings(keys)
-				for _, k := range keys {
-					row(k, s.costText(byModel[k]))
-					if len(byModel) == 1 {
-						r := byModel[k][len(byModel[k])-1]
-						source := "—"
-						if r.Prices.FromCatalog {
-							source = "models.dev"
-						}
-						if r.Prices.Manual {
-							if r.Prices.FromCatalog {
-								source += " + " + s.compactText(15)
-							} else {
-								source = s.compactText(15)
+				row := func(k, value string) {
+					ui.Row().FillWidth().Gap(10).Items(ui.Center).Children(func() {
+						ui.Text(k).Color(s.pal.muted).Ellipsis().Grow(1).MinWidth(0).LineHeight(aiSizes.smallLine + 2)
+						ui.Text(value).Weight(gfx.WeightMedium).Shrink(0).LineHeight(aiSizes.smallLine + 2)
+					})
+				}
+				divider := func() { ui.Column().FillWidth().Height(1).Background(s.pal.line) }
+				if a.meter.tab == 1 {
+					for i, n := range []int{v.System, v.Tools, v.Messages, v.Results, v.Summary} {
+						row(labels[i+3], groupDigits(n))
+					}
+					if v.Measured > 0 {
+						row(labels[15], groupDigits(v.Measured))
+						row(labels[16], groupDigits(v.Used-v.Measured))
+					}
+					divider()
+					for i, n := range []int{u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens} {
+						row(labels[i+8], groupDigits(n))
+					}
+					if !a.hideCost && len(a.meter.records) > 0 {
+						divider()
+						s.declareModelCosts(row)
+					}
+					return
+				}
+				ui.Column().FillWidth().Pad(14).Gap(10).Radius(radius.control).Background(s.pal.surfaceSoft).Children(func() {
+					ui.Row().FillWidth().Items(ui.Center).Gap(10).Children(func() {
+						ui.Icon(lucideIcons[iconGauge]).Size(16, 16).Color(s.pal.muted)
+						ui.Text(labels[0]).Grow(1)
+						ui.Text(usageRatio(v.Used, v.Window)).FontSize(aiSizes.title + 4).Weight(gfx.WeightSemibold)
+					})
+					window, budget := "—", "—"
+					if v.Window > 0 {
+						window, budget = groupDigits(v.Window), groupDigits(v.Budget)
+						ui.Slot().Height(6).FillWidth().Label(labels[0]).Draw(func(d *ui.DrawContext) {
+							track := d.Rect
+							d.Canvas.Rounded(track, 3, withAlpha(s.pal.muted, 0.24))
+							if v.Used > 0 {
+								track.Width = min(track.Width, max(3, track.Width*float32(v.Used)/float32(v.Window)))
+								d.Canvas.Rounded(track, min(track.Width/2, 3), s.usageColor(usagePercent(v.Used, v.Window)))
 							}
-						}
-						row(s.compactText(14), source)
+						})
+					}
+					row(labels[1], groupDigits(v.Used)+" / "+window)
+					row(labels[2], budget)
+				})
+				row(labels[12], groupDigits(u.InputTokens+u.OutputTokens))
+				if !a.hideCost {
+					row(labels[13], s.costText(a.meter.records))
+				}
+				if cp := a.meter.cp; cp.Count > 0 {
+					divider()
+					row(s.compactText(8), fmt.Sprintf("%d · %s tokens", cp.Times, groupDigits(cp.Released)))
+					icon := iconChevronRight
+					if a.meter.expanded {
+						icon = iconChevronDown
+					}
+					if ui.Button(s.compactText(9)).Icon(lucideIcons[icon]).Small().Ghost().Clicked() {
+						a.meter.expanded = !a.meter.expanded
+					}
+					if a.meter.expanded {
+						ui.Paragraph(cp.Summary, 8).Color(s.pal.muted)
 					}
 				}
-			}
-			if cp := a.meter.cp; cp.Count > 0 {
-				row(s.compactText(8), fmt.Sprintf("%d · %s tokens", cp.Times, groupDigits(cp.Released)))
-				if ui.Button(s.compactText(9)).Secondary().Clicked() {
-					a.meter.expanded = !a.meter.expanded
-				}
-				if a.meter.expanded {
-					ui.Paragraph(cp.Summary, 8)
-				}
-			}
-			if ui.Checkbox(&a.cacheOutput, s.compactText(16)).Changed() {
-				ui.After(func() {
-					if !a.cacheOutput && a.outputs != nil {
-						a.outputs.Clear()
-						a.outputs = nil
-					}
-					if a.store != nil {
-						_ = a.store.SetSetting("ai.cache_output", fmt.Sprint(a.cacheOutput))
-					}
-				})
-			}
-			if ui.Checkbox(&a.noPrune, s.compactText(10)).Changed() {
-				ui.After(func() {
-					if a.store != nil {
-						_ = a.store.SetSetting("ai.no_prune", fmt.Sprint(a.noPrune))
-					}
-				})
-			}
-			if ui.Checkbox(&a.noCompact, s.compactText(11)).Changed() {
-				ui.After(func() {
-					if a.store != nil {
-						_ = a.store.SetSetting("ai.no_compact", fmt.Sprint(a.noCompact))
-					}
-				})
-			}
-			if ui.Checkbox(&a.hideCost, labels[14]).Changed() {
-				ui.After(func() {
-					if a.store != nil {
-						_ = a.store.SetSetting("ai.hide_cost", fmt.Sprint(a.hideCost))
-					}
-				})
-			}
+			})
 		})
 	})
 	dlg.Footer(func() {
-		if ui.Button(s.compactText(0)).Secondary().Clicked() {
+		if ui.Button(s.compactText(0)).Icon(lucideIcons[iconChevronsCollapse]).Secondary().Disabled(a.compacting()).Clicked() {
 			a.meter.open = false
 			ui.After(s.requestAICompact)
 		}
-		if ui.Button("OK").Clicked() {
+		if ui.Button(m.UsageDone).Clicked() {
 			a.meter.open = false
 		}
 	})
 	if dlg.Dismissed() {
 		a.meter.open = false
 	}
+}
+
+func (s *State) declareModelCosts(row func(string, string)) {
+	byModel := map[string][]usage.Record{}
+	var keys []string
+	for _, r := range s.ai.meter.records {
+		k := r.Provider + " / " + r.Model
+		if _, ok := byModel[k]; !ok {
+			keys = append(keys, k)
+		}
+		byModel[k] = append(byModel[k], r)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		records := byModel[k]
+		row(k, s.costText(records))
+		if len(keys) == 1 {
+			p := records[len(records)-1].Prices
+			source := "—"
+			switch {
+			case p.FromCatalog && p.Manual:
+				source = "models.dev + " + s.compactText(15)
+			case p.FromCatalog:
+				source = "models.dev"
+			case p.Manual:
+				source = s.compactText(15)
+			}
+			row(s.compactText(14), source)
+		}
+	}
+}
+
+func (s *State) declareMeterPreferences(costLabel string) {
+	a := &s.ai
+	toggle := func(label, key string, setting *bool, invert bool) {
+		ui.Row().FillWidth().Height(50).Items(ui.Center).Gap(10).Children(func() {
+			ui.Text(label).Grow(1).Ellipsis()
+			on := s.pageFlag(*setting != invert)
+			if ui.Switch(on, "").Label(label).Small().Shrink(0).Changed() {
+				value := *on != invert
+				ui.After(func() {
+					*setting = value
+					if setting == &a.cacheOutput && !value && a.outputs != nil {
+						a.outputs.Clear()
+						a.outputs = nil
+					}
+					if a.store != nil {
+						_ = a.store.SetSetting(key, fmt.Sprint(value))
+					}
+					if setting == &a.noPrune {
+						s.updateAIMeter()
+					}
+				})
+			}
+		})
+	}
+	toggle(s.compactText(11), "ai.no_compact", &a.noCompact, true)
+	toggle(s.compactText(10), "ai.no_prune", &a.noPrune, true)
+	toggle(s.compactText(16), "ai.cache_output", &a.cacheOutput, false)
+	toggle(costLabel, "ai.hide_cost", &a.hideCost, true)
 }

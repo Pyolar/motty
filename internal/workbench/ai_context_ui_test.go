@@ -32,6 +32,13 @@ func TestAIContextControls(t *testing.T) {
 	if !hasText(labels, s.messages.AISettings.UsageCommand) {
 		t.Fatalf("missing usage panel: %q", labels)
 	}
+	for tab, label := range []string{strings.Split(s.messages.AISettings.UsageLabels, "|")[12], strings.Split(s.messages.AISettings.UsageLabels, "|")[8], s.compactText(11)} {
+		s.ai.meter.tab = tab
+		_, texts := paintAt(s, panelWide)
+		if !hasText(texts, label) {
+			t.Fatalf("tab %d missing %q: %v", tab, label, texts)
+		}
+	}
 	s.ai.meter.open = false
 	s.ai.open = false
 	s.ai.cfg.selected = "p"

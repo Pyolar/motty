@@ -812,7 +812,7 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 		panel.autoMenu = false
 		panel.reasoningMenu = !panel.reasoningMenu
 	case id == hitAIUsage:
-		ai.meter.open = true
+		ai.meter.show()
 	case id == hitAIUsageClose:
 		ai.meter.open = false
 	case id.Scope() == hitAICommands:

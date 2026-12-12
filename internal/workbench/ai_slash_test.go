@@ -19,7 +19,7 @@ func TestUsagePanel(t *testing.T) {
 }
 
 func TestUsageRatioEdges(t *testing.T) {
-	for n, want := range map[int]string{0: "0%", 157: "<1%", 8192: "50%", 16227: ">99%", 16384: "100%", 17000: "100%"} {
+	for n, want := range map[int]string{0: "0%", 157: "<1%", 314: "2%", 8192: "50%", 16227: ">99%", 16384: "100%", 17000: "100%"} {
 		if got := usageRatio(n, 16384); got != want {
 			t.Fatalf("usage %d got %s want %s", n, got, want)
 		}

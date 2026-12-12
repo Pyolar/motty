@@ -72,7 +72,7 @@ func (s *State) runCommand(name string) {
 	case "/compact":
 		s.requestAICompact()
 	case "/usage":
-		a.meter.open = true
+		a.meter.show()
 	}
 }
 func (s *State) declareCommands() {

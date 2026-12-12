@@ -188,28 +188,31 @@ func (s *State) declareLimits() {
 	auto := modelcatalog.Resolve(c.data, c.data.Provider(p.BaseURL, p.ID), cfg.reasoningModelName, modelcatalog.Overrides{Mapping: v.Mapping})
 	hints := valuesOf(modelcatalog.Overrides{Model: auto})
 	hints[8] = "provider/model"
-	ui.Column().FillWidth().Gap(6).Children(func() {
+	ui.Column().FillWidth().Gap(10).Children(func() {
 		indices := []int{8, 0, 1, 2, 3}
 		if f.tab == 2 {
 			indices = []int{4, 5, 6, 7}
 		}
 		for _, i := range indices {
 			ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
-				ui.Text(labels[i]).Width(175)
+				ui.Text(labels[i]).Width(148).Color(s.pal.muted)
 				field := &f.fields[i]
 				field.Bind(&f.values[i])
 				hint := hints[i]
 				if hint == "" {
-					hint = "—"
+					hint = s.messages.AISettings.ContextAuto
 				}
 				ui.TextField(field, labels[i], hint, ui.WithID(hitAIModelLimit.At(i))).FillWidth().Height(30)
-				if ui.Button("↺").Secondary().Clicked() {
+				if f.values[i].RuneCount() == 0 {
+					ui.Slot().Size(30, 30).Shrink(0)
+				} else if ui.Button(s.messages.AISettings.ContextReset+" · "+labels[i]).Icon(lucideIcons[iconRefresh]).IconOnly().Ghost().Size(30, 30).Shrink(0).Tooltip(s.messages.AISettings.ContextReset).Clicked() {
 					f.values[i] = text.Editor{}
 				}
 			})
 		}
+		ui.Column().FillWidth().Height(1).Background(s.pal.line)
 		ui.Row().FillWidth().Gap(8).Items(ui.Center).Children(func() {
-			if ui.Checkbox(&c.offline, labels[9]).Changed() {
+			if ui.Switch(&c.offline, labels[9]).Small().Changed() {
 				ui.After(func() {
 					if s.ai.store != nil {
 						_ = s.ai.store.SetSetting("catalog_offline", strconv.FormatBool(c.offline))
@@ -218,15 +221,15 @@ func (s *State) declareLimits() {
 					s.refreshAICatalog(false)
 				})
 			}
-			if !c.offline && ui.Button("↻ models.dev").Secondary().Clicked() {
+			if !c.offline && ui.Button("models.dev").Icon(lucideIcons[iconRefresh]).Small().Ghost().Disabled(c.busy).Clicked() {
 				ui.After(func() { s.refreshAICatalog(true) })
 			}
 			if c.busy {
-				ui.Text("…")
+				ui.Spinner().Size(14, 14)
 			} else if c.failed {
-				ui.Text(labels[10])
+				ui.Text(labels[10]).Color(s.pal.warning)
 			}
 		})
-		ui.Text(labels[11]).Color(s.pal.muted)
+		ui.Paragraph(labels[11], 2).FontSize(aiSizes.small).Color(s.pal.muted)
 	})
 }
