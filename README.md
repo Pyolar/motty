@@ -404,9 +404,8 @@ Open a model's reasoning settings and choose **Context** or **USD / 1M**.
 The built-in assistant downloads the public [models.dev catalog](https://models.dev/api.json)
 in the background and caches it for 24 hours. The catalog request contains no
 provider credentials or chat messages. Select **Offline** to disable refresh.
-For an unrecognized endpoint, enter a catalog mapping such as
-`openai/gpt-5`, or fill in limits and prices directly. Blank fields use
-available defaults. A price of zero means free. Use **↺** to clear an override.
+For an unrecognized endpoint, fill in limits and prices directly.
+Blank fields use available defaults. A price of zero means free. Use **↺** to clear an override.
 Chat requests use the model’s maximum output when known.
 
 - Hover over the composer ring for estimated context occupancy and cost.

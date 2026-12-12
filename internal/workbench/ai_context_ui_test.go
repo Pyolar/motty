@@ -58,7 +58,10 @@ func TestAIContextControls(t *testing.T) {
 	if s.ai.cfg.limits.tab != 1 {
 		t.Fatal("context tab did not open")
 	}
-	canvas, _ = paintedSettings(s)
+	canvas, labels = paintedSettings(s)
+	if _, ok := canvas.HitBounds(hitAIModelLimit.At(7)); ok || strings.Contains(strings.Join(labels, " "), "models.dev") {
+		t.Fatalf("unexpected catalog controls: %q", labels)
+	}
 	if _, ok := canvas.HitBounds(hitAIModelLimit.At(0)); !ok {
 		t.Fatal("missing context field")
 	}

@@ -1994,7 +1994,7 @@ var traditionalAISettings = AISettingsMessages{
 	CompactLabels: "壓縮上下文|等待工具完成|沒有可壓縮的早期對話|請選擇支援的模型|正在壓縮上下文|壓縮失敗，已保留原上下文。|上下文已壓縮|自動裁剪工具輸出|自動壓縮上下文|輸入超出預算，請縮短訊息、減少附件或選擇更大視窗的模型。|剩餘|最近價格來源|手動|在記憶體中保留脫敏指令輸出 10 分鐘",
 	UsageCommand:  "上下文與用量", UsageLabels: "預計輸入|總視窗|輸入預算|系統提示|工具定義|訊息|工具結果|會話輸入|會話輸出|快取讀取|快取寫入|累計 Token|預估費用|顯示預估費用|已計量上下文|新增內容估算", UsagePartial: "部分統計",
 	ContextTabs:   "思考|上下文|美元 / 百萬 Token",
-	ContextLabels: "上下文視窗|最大輸入|最大輸出|輸入|輸出|快取讀取|快取寫入|目錄映射|離線模式|重新整理失敗|留空使用 models.dev 的值，手動填寫優先。", ContextInvalid: "請檢查模型限制、映射和價格。",
+	ContextLabels: "上下文視窗|最大輸入|最大輸出|輸入|輸出|快取讀取|快取寫入|離線模式|重新整理失敗|重新整理模型資料", ContextInvalid: "請檢查模型限制和價格。",
 	ModelReasoningTitle:       "模型設定",
 	ModelReasoningDesc:        "調整推理方式、上下文視窗與價格。",
 	ModelReasoningMode:        "思考模式",

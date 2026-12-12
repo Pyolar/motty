@@ -1994,7 +1994,7 @@ var englishAISettings = AISettingsMessages{
 	CompactLabels: "Compact context|Waiting for tools|No earlier rounds to compact|Select a supported model|Compacting context|Compaction failed. Previous context retained.|Context compacted|Clip tool output automatically|Compact context automatically|Input exceeds the budget. Shorten the message or attachments, or choose a larger model.|Remaining|Latest rates|Manual|Keep redacted command output in memory for 10 minutes",
 	UsageCommand:  "Context & usage", UsageLabels: "Estimated input|Window|Input budget|System|Tool definitions|Messages|Tool output|Session input|Session output|Cache reads|Cache writes|Total tokens|Estimated cost|Show estimated cost|Measured context|Estimated additions", UsagePartial: "partial",
 	ContextTabs:   "Reasoning|Context|USD / 1M",
-	ContextLabels: "Context window|Max input|Max output|Input|Output|Cache read|Cache write|Catalog mapping|Offline|Refresh failed|Blank fields use models.dev values. Manual entries take priority.", ContextInvalid: "Check model limits, mapping and prices.",
+	ContextLabels: "Context window|Max input|Max output|Input|Output|Cache read|Cache write|Offline|Refresh failed|Refresh model data", ContextInvalid: "Check model limits and prices.",
 	ModelReasoningTitle:       "Model settings",
 	ModelReasoningDesc:        "Adjust reasoning, context limits and pricing.",
 	ModelReasoningMode:        "Reasoning Mode",

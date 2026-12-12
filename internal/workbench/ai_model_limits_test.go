@@ -37,8 +37,8 @@ func TestModelLimits(t *testing.T) {
 }
 
 func TestModelLimitsForm(t *testing.T) {
-	var f aiLimitsForm
-	fields := [8]string{"8192", "7168", "1024", "0", "2", "0.1", "0.25", "p/m"}
+	f := aiLimitsForm{mapping: "p/m"}
+	fields := [7]string{"8192", "7168", "1024", "0", "2", "0.1", "0.25"}
 	for i, x := range fields {
 		f.values[i].Insert(x)
 	}
@@ -55,16 +55,16 @@ func TestModelLimitsCatalogHints(t *testing.T) {
 	}
 	var f aiLimitsForm
 	got := f.catalogHints(c, store.Provider{BaseURL: "https://api.openai.com/v1"}, "gpt-5")
-	if got != [8]string{"400000", "272000", "128000", "1.25", "10", "0", "", "openai/gpt-5"} {
+	if got != [7]string{"400000", "272000", "128000", "1.25", "10", "0", ""} {
 		t.Fatal(got)
 	}
-	f.values[7].Insert("openai/gpt-5")
+	f.mapping = "openai/gpt-5"
 	f.values[2].Insert("2048")
 	if hints := f.catalogHints(c, store.Provider{ID: "custom"}, "alias"); hints[0] != "400000" || hints[2] != "128000" {
 		t.Fatal(hints)
 	}
 	v, ok := f.parse()
-	if !ok || v.Limit.Output != 2048 || v.Limit.Context != 0 || v.Cost.Input != nil {
+	if !ok || v.Mapping != "openai/gpt-5" || v.Limit.Output != 2048 || v.Limit.Context != 0 || v.Cost.Input != nil {
 		t.Fatal(v)
 	}
 }
